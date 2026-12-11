@@ -2,7 +2,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { ApiConfiguration } from '../../core/config';
-import { AiReadyConfiguration, ChatResponse, Health, ProcessWorkspaceResponse, DocketSearchResponse, DocketAnswer } from './contracts';
+import { AiReadyConfiguration, ChatMode, ChatResponse, Health, ProcessWorkspaceResponse, DocketSearchResponse, DocketAnswer } from './contracts';
 
 @Injectable({providedIn: 'root'})
 export class AiReadyApiService {
@@ -24,8 +24,8 @@ export class AiReadyApiService {
     return this.http.post<ProcessWorkspaceResponse>(`${this.config.chatbotBaseUrl}/ai-ready/analisar`, data);
   }
 
-  chat(pergunta: string) {
-    return this.http.post<ChatResponse>(`${this.config.chatbotBaseUrl}/ai-ready/chat`, {pergunta});
+  chat(pergunta: string, modo: ChatMode = 'auto') {
+    return this.http.post<ChatResponse>(`${this.config.chatbotBaseUrl}/ai-ready/chat`, {pergunta, modo});
   }
 
   search(workspaceId: string, question: string) {

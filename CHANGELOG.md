@@ -170,3 +170,12 @@ Os históricos de origem do BJN e do chatbot permanecem em suas documentações 
 - O valor enviado à API permanece vazio quando selecionado, preservando a inclusão de demandas excluídas e as restrições de perfil já aplicadas.
 - O comportamento da aba **Pendentes** permanece inalterado.
 - Teste de regressão atualizado para exigir o rótulo exato.
+
+## 2026-12-11 — Chatbot: consultas analíticas Text-to-SQL
+
+- Catálogo declarativo com regras de negócio, Parquet sintético e SQLite de demonstração.
+- Importador administrativo em lotes, publicação atômica, hashes de origem, validação de schema e chaves.
+- Geração SQL pelo `text_generator` existente, executor de leitura com authorizer e limites; resultado e proveniência na interface.
+- Decisão técnica: SQLite da biblioteca padrão reduz dependências no runtime; PyArrow fixado apenas no importador. API antiga e demais aplicações preservadas.
+- Decisão técnica: sem fallback de dados após erro SQL e sem segunda chamada com resultados ao modelo. Interpretação da IA é identificada separadamente.
+- Validação: testes locais com stub; PyArrow, build Angular e Bridge real dependem de homologação. Responsável de homologação a definir pelo time.

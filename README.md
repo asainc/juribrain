@@ -236,3 +236,7 @@ O Behavior integra o menu e a página inicial, com rota `/behavior` e API `/api/
 ### Atualização do Behavior (16/11/2026)
 
 Consulte [`docs/BEHAVIOR_CORRECAO_FEED_E_CONTROLE.md`](docs/BEHAVIOR_CORRECAO_FEED_E_CONTROLE.md) para os botões de pausar, retomar e resetar parâmetros, a correção das conversas e os testes de homologação.
+
+### Consultas analíticas no agente conversacional
+
+O chatbot montado possui modo automático e modo SQL para consultar uma base isolada, materializada a partir de Parquet. Veja [guia Text-to-SQL, demonstração e inclusão de tabelas](applications/chatbot/docs/ANALYTICS_SQL.md). O importador usa uma dependência opcional isolada do chatbot; não exige alterar as demais aplicações.

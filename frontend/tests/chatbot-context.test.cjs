@@ -71,7 +71,7 @@ test('o formulário do chatbot mantém contexto editável fora da região roláv
   assert.match(template, /\[\(ngModel\)\]="chatReferenceValue"/);
   assert.ok(template.indexOf('class="chat-body"') < template.indexOf('class="chat-composer"'));
   assert.ok(template.indexOf('class="chat-context-controls"') > template.indexOf('class="chat-body"'));
-  assert.ok(source.includes('this.api.chat(outgoingPrompt)'));
+  assert.ok(source.includes('this.api.chat(outgoingPrompt, mode)'));
   assert.ok(source.includes("{role: 'user', content: question, referenceLabel}"));
   assert.ok(source.includes("this.chatReferenceValue = '';"));
   assert.match(styles, /\.chat-window\{width:min\(410px,calc\(100vw - 30px\)\);height:min\(710px/);

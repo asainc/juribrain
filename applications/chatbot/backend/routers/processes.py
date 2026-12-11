@@ -23,6 +23,7 @@ def configuration(request: Request) -> AiReadyConfiguration:
     return AiReadyConfiguration(
         geracao_texto_configurada=request.app.state.bridge.configured,
         chat_qa_configurado=request.app.state.bridge.qa_configured,
+        chat_sql_configurado=_chat_service(request).analytics.available(),
         limite_arquivos=settings.max_upload_files,
         limite_mb_por_arquivo=settings.max_upload_bytes // (1024 * 1024),
         limite_total_mb=settings.max_total_upload_bytes // (1024 * 1024),
@@ -38,7 +39,7 @@ async def analyze(request: Request, files: list[UploadFile] = File(...), tipo_pr
 @router.post("/chat", response_model=ChatResponse)
 def chat(body: ChatRequest, request: Request) -> ChatResponse:
     """Encaminha ao agente corporativo a pergunta digitada no chatbot."""
-    return _chat_service(request).ask(body.pergunta)
+    return _chat_service(request).ask(body.pergunta, body.modo)
 
 
 @router.delete("/{workspace_id}", status_code=204)

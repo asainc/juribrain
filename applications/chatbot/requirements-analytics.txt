@@ -1,0 +1,3 @@
+# Dependência isolada do importador administrativo (Python 3.12).
+# Validar disponibilidade no Nexus corporativo antes da instalação.
+pyarrow==20.0.0

@@ -1,0 +1,35 @@
+{
+  "original_files": 585,
+  "modified_original_files": [
+    "CHANGELOG.md",
+    "MANIFEST_SHA256.txt",
+    "README.md",
+    "applications/chatbot/backend/contracts/process.py",
+    "applications/chatbot/backend/routers/processes.py",
+    "applications/chatbot/backend/services/chat_service.py",
+    "frontend/src/app/chatbot/chatbot-page.component.ts",
+    "frontend/src/app/chatbot/core/ai-ready-api.service.ts",
+    "frontend/src/app/chatbot/core/contracts.ts",
+    "frontend/tests/chatbot-context.test.cjs"
+  ],
+  "new_files": [
+    "applications/chatbot/backend/analytics/__init__.py",
+    "applications/chatbot/backend/analytics/catalog.py",
+    "applications/chatbot/backend/analytics/database.py",
+    "applications/chatbot/backend/analytics/parquet.py",
+    "applications/chatbot/backend/analytics/service.py",
+    "applications/chatbot/config/analytics_catalog.json",
+    "applications/chatbot/docs/ANALYTICS_SQL.md",
+    "applications/chatbot/docs/INTEGRIDADE_ENTREGA.json",
+    "applications/chatbot/examples/processos_demo.sqlite3",
+    "applications/chatbot/examples/processos_judiciais.parquet",
+    "applications/chatbot/prompts/analytics_sql.md",
+    "applications/chatbot/requirements-analytics.txt",
+    "applications/chatbot/scripts/build_analytics_database.py",
+    "applications/chatbot/scripts/generate_analytics_demo.py",
+    "tests/test_chatbot_analytics.py"
+  ],
+  "removed_original_files": [],
+  "other_original_files_unchanged": 575,
+  "verification": "SHA-256 byte a byte contra o ZIP original, exceto MANIFEST_SHA256.txt regenerado."
+}

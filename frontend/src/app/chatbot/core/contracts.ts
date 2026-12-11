@@ -58,15 +58,25 @@ export type ChatMessage = {
   content: string;
 };
 
+export type SqlQueryResult = {
+  sql: string; interpretacao: string; versao_catalogo: string; base_sintetica: boolean;
+  colunas: string[]; linhas: (string | number | null)[][]; truncado: boolean;
+  fontes: Record<string, string>; catalogo_sha256: string;
+};
+export type ChatMode = 'auto' | 'dados' | 'corporativo';
+
 export type ChatResponse = {
   resposta: string;
   aviso: string;
+  origem?: 'corporativo' | 'sql' | 'esclarecimento';
+  consulta?: SqlQueryResult | null;
 };
 
 export type AiReadyConfiguration = {
   provedor: 'bradesco_iagen';
   geracao_texto_configurada: boolean;
   chat_qa_configurado: boolean;
+  chat_sql_configurado?: boolean;
   limite_arquivos: number;
   limite_mb_por_arquivo: number;
   limite_total_mb: number;

@@ -119,6 +119,21 @@ class ChatRequest(Contract):
     """Pergunta digitada pelo usuário na janela do chatbot."""
 
     pergunta: str = Field(min_length=2, max_length=8000)
+    modo: Literal["auto", "dados", "corporativo"] = "corporativo"
+
+
+class SqlQueryResult(Contract):
+    """Resultado efetivamente executado e proveniência da base analítica."""
+
+    sql: str
+    interpretacao: str
+    versao_catalogo: str
+    base_sintetica: bool
+    colunas: list[str]
+    linhas: list[list[str | int | float | None]]
+    truncado: bool
+    fontes: dict[str, str]
+    catalogo_sha256: str
 
 
 class ChatResponse(Contract):
@@ -126,6 +141,8 @@ class ChatResponse(Contract):
 
     resposta: str
     aviso: str
+    origem: Literal["corporativo", "sql", "esclarecimento"] = "corporativo"
+    consulta: SqlQueryResult | None = None
 
 
 class AiReadyConfiguration(Contract):
@@ -134,6 +151,7 @@ class AiReadyConfiguration(Contract):
     provedor: Literal["bradesco_iagen"] = "bradesco_iagen"
     geracao_texto_configurada: bool
     chat_qa_configurado: bool
+    chat_sql_configurado: bool = False
     limite_arquivos: int
     limite_mb_por_arquivo: int
     limite_total_mb: int

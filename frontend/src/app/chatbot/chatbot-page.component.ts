@@ -5,7 +5,7 @@ import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 import { AiReadyApiService } from './core/ai-ready-api.service';
-import { AiReadyConfiguration, ChatMessage, ProcessWorkspaceResponse, TimelineEvent, DocketSearchHit, DocketAnswer } from './core/contracts';
+import { AiReadyConfiguration, ChatMessage, ChatMode, SqlQueryResult, ProcessWorkspaceResponse, TimelineEvent, DocketSearchHit, DocketAnswer } from './core/contracts';
 import { Notifications } from '../core/notifications';
 import { CHAT_REFERENCE_OPTIONS, MAX_CHAT_REFERENCE_LENGTH, ChatReferenceType, buildContextualChatPrompt } from './core/chat-context';
 
@@ -14,7 +14,7 @@ type LocalDocument = {
   url: string;
 };
 
-type UiChatMessage = ChatMessage & {referenceLabel?: string};
+type UiChatMessage = ChatMessage & {referenceLabel?: string; consulta?: SqlQueryResult; aviso?: string};
 type HubTab = 'panorama' | 'cronologia' | 'agenda' | 'provas' | 'documentos' | 'perguntas';
 type PreflightItem = {id: string; title: string; help: string};
 type HubShortcut = {tab: HubTab; number: string; title: string; description: string; outcome: string};
@@ -23,6 +23,17 @@ type HubShortcut = {tab: HubTab; number: string; title: string; description: str
   selector: 'app-chatbot-page',
   standalone: true,
   imports: [CommonModule, FormsModule],
+  styles: [`
+    .sql-mode { display:grid; gap:4px; font-size:.73rem; }
+    .sql-mode select { width:100%; min-height:32px; border:1px solid var(--line); border-radius:6px; background:white; padding:4px 8px; }
+    .sql-result { margin-top:10px; border-top:1px solid var(--line); padding-top:8px; font-size:.69rem; }
+    .sql-result summary { cursor:pointer; font-weight:650; color:var(--accent); }
+    .sql-result pre { white-space:pre-wrap; overflow-wrap:anywhere; background:#f6f8f9; padding:8px; border-radius:6px; }
+    .sql-table { overflow:auto; max-height:220px; margin:8px 0; }
+    .sql-table table { border-collapse:collapse; width:100%; font-size:.68rem; }
+    .sql-table th,.sql-table td { text-align:left; padding:6px; border-bottom:1px solid var(--line); white-space:nowrap; }
+    .sql-result small { overflow-wrap:anywhere; }
+  `],
   template: `
     <main class="ai-ready-page">
       <header class="ai-ready-heading">
@@ -454,7 +465,7 @@ type HubShortcut = {tab: HubTab; number: string; title: string; description: str
           <header class="chat-header">
             <div>
               <span class="chat-avatar">AI</span>
-              <div><strong>Assistente corporativo geral</strong><small>Não consulta automaticamente os PDFs do workspace</small></div>
+              <div><strong>Assistente jurídico</strong><small>Consulta corporativa e base analítica</small></div>
             </div>
             <button type="button" class="icon-button" aria-label="Fechar chat" (click)="toggleChat()">×</button>
           </header>
@@ -463,7 +474,10 @@ type HubShortcut = {tab: HubTab; number: string; title: string; description: str
             @if (!chatMessages().length) {
               <div class="chat-welcome">
                 <strong>O que você quer perguntar?</strong>
-                <p>Para perguntas sobre os arquivos enviados, use a aba "Pergunte aos autos". Este chat é independente e consulta o serviço corporativo geral.</p>
+                <p>Para perguntas sobre os arquivos enviados, use a aba "Pergunte aos autos". O modo automático escolhe entre o serviço corporativo e os dados cadastrados.</p>
+                @if (configuration()?.chat_sql_configurado) {
+                  <div class="suggestion-grid"><button type="button" (click)="askDataSuggestion()">Quantos processos de cartão de crédito existem?</button></div>
+                }
                 <div class="suggestion-grid">
                   @for (question of suggestedQuestions; track question) {
                     <button type="button" [disabled]="!chatAvailable()" (click)="askSuggestion(question)">{{ question }}</button>
@@ -475,22 +489,45 @@ type HubShortcut = {tab: HubTab; number: string; title: string; description: str
               <article class="chat-message" [class.user-message]="message.role === 'user'">
                 <span>{{ message.role === 'user' ? 'Você' : 'AI Ready' }}</span>
                 <p>{{ message.content }}</p>
+                @if (message.consulta; as query) {
+                  <div class="sql-result">
+                    <strong>{{ query.base_sintetica ? "Base fictícia de demonstração" : "Consulta à base publicada" }}</strong>
+                    <small>Interpretação proposta pela IA: {{ query.interpretacao }}</small>
+                    <div class="sql-table"><table><thead><tr>@for (column of query.colunas; track $index) {<th scope="col">{{ column }}</th>}</tr></thead><tbody>
+                      @for (row of query.linhas; track $index) {<tr>@for (value of row; track $index) {<td>{{ value === null ? "NULL" : value }}</td>}</tr>}
+                    </tbody></table></div>
+                    @if (query.truncado) {<small>Resultado parcial: limite de linhas atingido.</small>}
+                    <details><summary>SQL executado e fontes</summary><pre>{{ query.sql }}</pre><small>Catálogo: {{ query.versao_catalogo }} ({{ query.catalogo_sha256 }})</small>
+                      @for (source of query.fontes | keyvalue; track source.key) {<small>{{ source.key }} · SHA-256: {{ source.value }}</small>}
+                    </details>
+                  </div>
+                }
+                @if (message.aviso) {<small>{{ message.aviso }}</small>}
                 @if (message.referenceLabel) {
                   <small class="chat-message-reference">Referência enviada: {{ message.referenceLabel }}</small>
                 }
               </article>
             }
             @if (chatLoading()) {
-              <article class="chat-message typing-message"><span>AI Ready</span><p>Consultando a API corporativa…</p></article>
+              <article class="chat-message typing-message"><span>AI Ready</span><p>Gerando a consulta e aguardando o resultado…</p></article>
             }
           </div>
 
           <form class="chat-composer" (submit)="sendChat($event)">
+            <label class="sql-mode" for="chat-mode">Fonte da resposta
+              <select id="chat-mode" name="chatMode" [(ngModel)]="chatMode" [disabled]="chatLoading()">
+                <option value="auto" [disabled]="!configuration()?.chat_sql_configurado">Automático</option>
+                <option value="dados" [disabled]="!configuration()?.chat_sql_configurado">Base de dados (SQL)</option>
+                <option value="corporativo" [disabled]="!configuration()?.chat_qa_configurado">Assistente corporativo</option>
+              </select>
+            </label>
+            @if (!configuration()?.chat_sql_configurado) {<small class="chat-context-hint">Base de dados indisponível. Verifique o catálogo, a publicação e a configuração do text_generator.</small>}
+            @if (chatMode === 'dados') {<small class="chat-context-hint">Consulta somente as tabelas cadastradas, sem usar o identificador dos autos.</small>}
             <div class="chat-context-controls" role="group" aria-label="Identificador de referência para a pergunta">
               <label for="chat-reference-type">
                 <span>Tipo de identificador</span>
                 <select id="chat-reference-type" name="chatReferenceType"
-                  [(ngModel)]="chatReferenceType" [disabled]="chatLoading()"
+                  [(ngModel)]="chatReferenceType" [disabled]="chatLoading() || chatMode === 'dados'"
                   (ngModelChange)="chatReferenceError.set('')">
                   @for (item of chatReferenceOptions; track item.value) {
                     <option [value]="item.value">{{ item.label }}</option>
@@ -502,7 +539,7 @@ type HubShortcut = {tab: HubTab; number: string; title: string; description: str
                 <input id="chat-reference-value" name="chatReferenceValue" type="text"
                   [(ngModel)]="chatReferenceValue" [attr.maxlength]="maxChatReferenceLength"
                   placeholder="Informe o número" autocomplete="off" spellcheck="false"
-                  [disabled]="chatLoading()" (ngModelChange)="chatReferenceError.set('')" />
+                  [disabled]="chatLoading() || chatMode === 'dados'" (ngModelChange)="chatReferenceError.set('')" />
               </label>
             </div>
             <small class="chat-context-hint">Preencha o valor para acrescentar automaticamente a referência à pergunta. Sem valor, a pergunta é enviada sem complemento.</small>
@@ -515,7 +552,7 @@ type HubShortcut = {tab: HubTab; number: string; title: string; description: str
                 name="chatDraft"
                 rows="2"
                 maxlength="8000"
-                [placeholder]="chatAvailable() ? 'Digite sua pergunta para o assistente…' : 'Chat corporativo não configurado'"
+                [placeholder]="chatAvailable() ? 'Digite sua pergunta para o assistente…' : 'Fonte selecionada indisponível'"
                 [disabled]="!chatAvailable() || chatLoading()"
                 (keydown.enter)="onChatEnter($event)"
               ></textarea>
@@ -606,6 +643,7 @@ export class ChatbotPageComponent implements OnDestroy {
   readonly chatLoading = signal(false);
   readonly chatMessages = signal<UiChatMessage[]>([]);
   chatDraft = '';
+  chatMode: ChatMode = 'auto';
   readonly chatReferenceOptions = CHAT_REFERENCE_OPTIONS;
   readonly maxChatReferenceLength = MAX_CHAT_REFERENCE_LENGTH;
   readonly chatReferenceError = signal('');
@@ -621,7 +659,13 @@ export class ChatbotPageComponent implements OnDestroy {
 
   readonly selectedFiles = computed(() => this.localDocuments().map(item => item.file));
   readonly canAnalyze = computed(() => this.selectedFiles().length > 0 && !this.analyzing() && Boolean(this.configuration()?.geracao_texto_configurada));
-  readonly chatAvailable = computed(() => Boolean(this.configuration()?.chat_qa_configurado));
+  // O modo selecionado é um campo do formulário; a disponibilidade é avaliada a cada interação.
+  chatAvailable(): boolean {
+    const config = this.configuration();
+    if (this.chatMode === 'dados') return Boolean(config?.chat_sql_configurado);
+    if (this.chatMode === 'corporativo') return Boolean(config?.chat_qa_configurado);
+    return Boolean(config?.chat_sql_configurado);
+  }
   readonly totalPages = computed(() => this.workspace()?.documentos.reduce((sum, item) => sum + item.paginas, 0) ?? 0);
   readonly filteredTimeline = computed(() => {
     const events = this.workspace()?.linha_tempo ?? [];
@@ -658,6 +702,8 @@ export class ChatbotPageComponent implements OnDestroy {
       ]);
       if (health.status !== 'ok' || health.versao_api !== '3.0.0') throw new Error('O frontend e o backend não estão na mesma versão.');
       this.configuration.set(configuration);
+      // Sem base pronta, o modo corporativo fica explícito, sem fallback silencioso.
+      if (!configuration.chat_sql_configurado && this.chatMode === 'auto') this.chatMode = 'corporativo';
       this.connectionState.set(configuration.geracao_texto_configurada || configuration.chat_qa_configurado ? 'online' : 'offline');
     } catch (error) {
       this.connectionState.set('offline');
@@ -818,6 +864,7 @@ export class ChatbotPageComponent implements OnDestroy {
     this.chatDraft = '';
     this.chatReferenceType = 'gcpj';
     this.chatReferenceValue = '';
+    this.chatMode = this.configuration()?.chat_sql_configurado ? 'auto' : 'corporativo';
     this.chatReferenceError.set('');
     this.activeTab.set('panorama');
     this.plannedTab.set('panorama');
@@ -855,6 +902,11 @@ export class ChatbotPageComponent implements OnDestroy {
     this.chatOpen.set(!this.chatOpen());
   }
 
+  askDataSuggestion(): void {
+    this.chatMode = 'dados';
+    this.askSuggestion('Quantos processos relacionados a cartão de crédito existem?');
+  }
+
   askSuggestion(question: string): void {
     this.chatDraft = question;
     void this.submitChat();
@@ -878,7 +930,9 @@ export class ChatbotPageComponent implements OnDestroy {
 
     // Captura o contexto no momento do envio; alterar os campos depois não modifica a solicitação anterior.
     const referenceType = this.chatReferenceType;
-    const referenceValue = this.chatReferenceValue.trim();
+    const referenceValue = this.chatMode === 'dados' ? '' : this.chatReferenceValue.trim();
+    // Referências explícitas preservam o comportamento original do Q&A no modo automático.
+    const mode: ChatMode = this.chatMode === 'auto' && referenceValue ? 'corporativo' : this.chatMode;
     let outgoingPrompt: string;
     try {
       outgoingPrompt = buildContextualChatPrompt(question, referenceType, referenceValue);
@@ -894,11 +948,11 @@ export class ChatbotPageComponent implements OnDestroy {
     this.chatDraft = '';
     this.chatLoading.set(true);
     try {
-      const response = await firstValueFrom(this.api.chat(outgoingPrompt));
-      this.chatMessages.update(items => [...items, {role: 'assistant', content: response.resposta}]);
+      const response = await firstValueFrom(this.api.chat(outgoingPrompt, mode));
+      this.chatMessages.update(items => [...items, {role: 'assistant', content: response.resposta, consulta: response.consulta ?? undefined, aviso: response.aviso}]);
     } catch (error) {
       this.notifications.error(error);
-      this.chatMessages.update(items => [...items, {role: 'assistant', content: 'Não foi possível consultar a API de perguntas e respostas agora. Verifique a conexão e tente novamente.'}]);
+      this.chatMessages.update(items => [...items, {role: 'assistant', content: 'Não foi possível concluir a consulta. Verifique a mensagem de erro e tente novamente.'}]);
     } finally {
       this.chatLoading.set(false);
     }

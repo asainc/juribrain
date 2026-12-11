@@ -1,0 +1,34 @@
+{
+  "version": "demo-1.0.0",
+  "synthetic": true,
+  "database": "examples/processos_demo.sqlite3",
+  "max_rows": 100,
+  "timeout_seconds": 5,
+  "tables": [
+    {
+      "name": "processos_judiciais",
+      "parquet": "examples/processos_judiciais.parquet",
+      "description": "Carteira fictícia de processos judiciais de um banco, sem dados pessoais.",
+      "grain": "Uma linha por processo judicial; processo_id é único.",
+      "primary_key": ["processo_id"],
+      "columns": [
+        {"name":"processo_id","type":"TEXT","description":"Identificador fictício único, não é número CNJ."},
+        {"name":"produto","type":"TEXT","description":"Produto bancário associado. Cartão, cartão de crédito e erros de digitação como catão de crédito referem-se a Cartão de crédito quando o contexto é inequívoco.","allowed_values":["Cartão de crédito","Empréstimo pessoal","Conta corrente","Financiamento"]},
+        {"name":"assunto","type":"TEXT","description":"Motivo principal da ação.","allowed_values":["Cobrança indevida","Fraude","Revisão contratual","Negativação"]},
+        {"name":"status","type":"TEXT","description":"Situação processual no snapshot.","allowed_values":["Ativo","Encerrado"]},
+        {"name":"uf","type":"TEXT","description":"UF do processo.","allowed_values":["SP","RJ","MG","PR"]},
+        {"name":"data_ajuizamento","type":"DATE","description":"Data de ajuizamento no formato ISO YYYY-MM-DD."},
+        {"name":"valor_causa_centavos","type":"INTEGER","description":"Valor da causa em centavos de real; dividir por 100.0 para apresentar em reais. Não equivale a perda ou provisão."}
+      ]
+    }
+  ],
+  "relationships": [],
+  "business_rules": [
+    "Contar processos com COUNT(DISTINCT processo_id).",
+    "Sem filtro de status explícito, incluir ativos e encerrados.",
+    "Usar produto para perguntas sobre cartão de crédito, não assunto.",
+    "Ano de ajuizamento: strftime('%Y', data_ajuizamento).",
+    "Não inferir condenação, provisão, probabilidade de perda ou dados de pessoas desta tabela.",
+    "Percentuais devem indicar denominador e proteger divisão por zero com NULLIF."
+  ]
+}
