@@ -1,0 +1,37 @@
+{
+  "base": "ecossistema_juridico_agente_text_to_sql_projeto_completo.zip",
+  "alterados": [
+    "CHANGELOG.md",
+    "applications/chatbot/backend/analytics/database.py",
+    "applications/chatbot/backend/analytics/service.py",
+    "applications/chatbot/backend/contracts/process.py",
+    "applications/chatbot/backend/routers/processes.py",
+    "applications/chatbot/backend/services/chat_service.py",
+    "applications/chatbot/docs/ANALYTICS_SQL.md",
+    "applications/chatbot/prompts/analytics_sql.md",
+    "frontend/src/app/chatbot/chatbot-page.component.ts",
+    "frontend/src/app/chatbot/core/ai-ready-api.service.ts",
+    "frontend/src/app/chatbot/core/contracts.ts",
+    "frontend/tests/chatbot-context.test.cjs",
+    "MANIFEST_SHA256.txt"
+  ],
+  "novos": [
+    "applications/chatbot/backend/analytics/export.py",
+    "applications/chatbot/backend/analytics/process_scope.py",
+    "applications/chatbot/config/process_scope.json",
+    "applications/chatbot/docs/INTEGRIDADE_LISTA_EXPORTACAO.json",
+    "applications/chatbot/docs/PROCESS_LIST_EXPORT.md",
+    "applications/chatbot/examples/lista_processos_demo.csv",
+    "tests/test_chatbot_process_list.py"
+  ],
+  "originais_inalterados": 587,
+  "originais_removidos": 0,
+  "testes_python_aprovados": 40,
+  "testes_python_ignorados": 1,
+  "testes_frontend_aprovados": 8,
+  "limitacoes": [
+    "PyArrow indisponível",
+    "Angular não compilado integralmente",
+    "Bridge real não chamada"
+  ]
+}

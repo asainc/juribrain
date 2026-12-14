@@ -109,7 +109,7 @@ def open_database(catalog: Catalog):
         raise
 
 
-def execute_query(catalog: Catalog, sql: str) -> dict:
+def execute_query(catalog: Catalog, sql: str, scope=None, mapping=None) -> dict:
     """Autoriza apenas leitura de colunas cadastradas e funções explicitamente liberadas.
 
     A proteção usa o compilador SQLite (não uma lista de palavras proibidas).
@@ -118,7 +118,16 @@ def execute_query(catalog: Catalog, sql: str) -> dict:
     if len(sql) > 12000 or not re.match(r'\s*(SELECT|WITH)\b', sql, re.I):
         raise ValueError('Somente uma instrução SELECT ou WITH é permitida.')
     connection, manifest = open_database(catalog)
-    allowed = {table.name: {column.name for column in table.columns} for table in catalog.tables}
+    summary = None
+    if scope is not None:
+        from .process_scope import materialize_scope
+        source = connection
+        try:
+            connection, summary = materialize_scope(source, catalog, scope, mapping)
+        finally:
+            source.close()
+    allowed = {table.name: {column.name for column in table.columns} for table in catalog.tables
+               if scope is None or table.name in mapping}
     accessed = set()
 
     def authorize(action, first, second, database, trigger):
@@ -149,10 +158,12 @@ def execute_query(catalog: Catalog, sql: str) -> dict:
         # Não envia valores binários, não finitos ou resultados de texto excessivos.
         if any(type(value) not in (str, int, float, type(None)) or (isinstance(value, float) and not math.isfinite(value)) or (isinstance(value, str) and len(value) > 10000) for row in result for value in row):
             raise ValueError('Resultado excede os limites de representação.')
+        # Inteiros longos não devem perder precisão ao atravessar JSON/JavaScript/Excel.
+        result = [[str(value) if type(value) is int and abs(value) >= 10**15 else value for value in row] for row in result]
         if len(json.dumps(result, ensure_ascii=False).encode()) > 256000:
             raise ValueError('Resultado excede o limite de resposta; refine a consulta.')
         return {'colunas': columns, 'linhas': result, 'truncado': truncated,
                 'fontes': {name: manifest['tables'][name]['sha256'] for name in sorted(accessed)},
-                'catalogo_sha256': manifest['catalog_sha256']}
+                'catalogo_sha256': manifest['catalog_sha256'], 'escopo': summary}
     finally:
         connection.close()

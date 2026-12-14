@@ -2,6 +2,12 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, File, Form, Query, Request, UploadFile
+from fastapi.responses import Response
+from starlette.concurrency import run_in_threadpool
+from applications.chatbot.backend.analytics.process_scope import MAX_BYTES, parse_process_list, scope_mapping
+from applications.chatbot.backend.analytics.export import build_result_workbook
+from applications.chatbot.backend.contracts.process import SqlQueryResult
+from applications.chatbot.backend.errors import ServiceError
 
 from applications.chatbot.backend.contracts import AiReadyConfiguration, ChatRequest, ChatResponse, ProcessWorkspaceResponse, DocketSearchResponse, DocketQuestionRequest, DocketAnswer
 
@@ -20,10 +26,12 @@ def _chat_service(request: Request):
 def configuration(request: Request) -> AiReadyConfiguration:
     """Informa limites da interface sem expor segredos ou endpoints corporativos."""
     settings = request.app.state.settings
+    reason = _chat_service(request).analytics.availability_reason()
     return AiReadyConfiguration(
         geracao_texto_configurada=request.app.state.bridge.configured,
         chat_qa_configurado=request.app.state.bridge.qa_configured,
-        chat_sql_configurado=_chat_service(request).analytics.available(),
+        chat_sql_configurado=reason is None,
+        chat_sql_motivo=reason,
         limite_arquivos=settings.max_upload_files,
         limite_mb_por_arquivo=settings.max_upload_bytes // (1024 * 1024),
         limite_total_mb=settings.max_total_upload_bytes // (1024 * 1024),
@@ -40,6 +48,41 @@ async def analyze(request: Request, files: list[UploadFile] = File(...), tipo_pr
 def chat(body: ChatRequest, request: Request) -> ChatResponse:
     """Encaminha ao agente corporativo a pergunta digitada no chatbot."""
     return _chat_service(request).ask(body.pergunta, body.modo)
+
+
+async def _read_process_list(file: UploadFile, tipo: str):
+    """Lê uma quantidade limitada de bytes e fecha o upload em todos os caminhos."""
+    try:
+        content = await file.read(MAX_BYTES + 1)
+        return await run_in_threadpool(parse_process_list, content, file.filename or '', tipo)
+    finally:
+        await file.close()
+
+
+@router.post("/chat/lista/validar")
+async def validate_list(request: Request, file: UploadFile = File(...), tipo: str = Form(...)):
+    """Pré-valida o arquivo e o mapeamento sem guardar dados no servidor."""
+    scope = await _read_process_list(file, tipo)
+    analytics = _chat_service(request).analytics
+    try:
+        catalog = await run_in_threadpool(analytics._ready_catalog)
+    except Exception:
+        raise ServiceError('Base SQL indisponível. Confira o catálogo, o banco e o modelo.', 503, code='ANALYTICS_UNAVAILABLE') from None
+    await run_in_threadpool(scope_mapping, catalog, tipo)
+    return scope.summary()
+
+
+@router.post("/chat/lista", response_model=ChatResponse)
+async def chat_with_list(request: Request, file: UploadFile = File(...), tipo: str = Form(...), pergunta: str = Form(..., min_length=2, max_length=8000)):
+    """Consulta somente linhas da lista, revalidando o arquivo em cada pergunta."""
+    scope = await _read_process_list(file, tipo)
+    return await run_in_threadpool(_chat_service(request).ask, pergunta, 'dados', scope)
+
+
+@router.post("/chat/exportar")
+def export_result(body: SqlQueryResult):
+    """Exporta as linhas da resposta exibida; não aceita instruções para executar SQL."""
+    return Response(build_result_workbook(body), media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', headers={'Content-Disposition': 'attachment; filename="resultado_consulta.xlsx"', 'Cache-Control': 'no-store'})
 
 
 @router.delete("/{workspace_id}", status_code=204)

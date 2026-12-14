@@ -89,3 +89,18 @@ test('novo arquivo e componente mantêm sintaxe TypeScript válida', () => {
     assert.deepEqual(parsed.parseDiagnostics.map(d => ts.flattenDiagnosticMessageText(d.messageText, ' ')), []);
   }
 });
+
+test('lista ativa usa multipart com escopo e exporta o resultado como blob', () => {
+  const component = read('src/app/chatbot/chatbot-page.component.ts');
+  const api = read('src/app/chatbot/core/ai-ready-api.service.ts');
+  assert.ok(component.includes('this.api.chatWithList(outgoingPrompt, list.file, list.preview.tipo)'));
+  assert.ok(component.includes('this.api.exportResult(query)'));
+  assert.ok(component.includes('this.listValidating() || this.listError()'));
+  assert.ok(component.includes('Baixar Excel (.xlsx)'));
+  assert.ok(api.includes('/chat/lista/validar'));
+  assert.ok(api.includes("responseType: 'blob'"));
+  for (const name of ['contracts.ts','ai-ready-api.service.ts']) {
+    const parsed = ts.createSourceFile(name,read('src/app/chatbot/core/'+name),ts.ScriptTarget.Latest,true,ts.ScriptKind.TS);
+    assert.deepEqual(parsed.parseDiagnostics,[]);
+  }
+});

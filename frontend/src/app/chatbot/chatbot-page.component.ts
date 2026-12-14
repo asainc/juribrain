@@ -5,7 +5,7 @@ import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 import { AiReadyApiService } from './core/ai-ready-api.service';
-import { AiReadyConfiguration, ChatMessage, ChatMode, SqlQueryResult, ProcessWorkspaceResponse, TimelineEvent, DocketSearchHit, DocketAnswer } from './core/contracts';
+import { AiReadyConfiguration, ChatMessage, ChatMode, SqlQueryResult, ProcessWorkspaceResponse, TimelineEvent, DocketSearchHit, DocketAnswer, ProcessListType, ProcessListPreview } from './core/contracts';
 import { Notifications } from '../core/notifications';
 import { CHAT_REFERENCE_OPTIONS, MAX_CHAT_REFERENCE_LENGTH, ChatReferenceType, buildContextualChatPrompt } from './core/chat-context';
 
@@ -32,7 +32,16 @@ type HubShortcut = {tab: HubTab; number: string; title: string; description: str
     .sql-table { overflow:auto; max-height:220px; margin:8px 0; }
     .sql-table table { border-collapse:collapse; width:100%; font-size:.68rem; }
     .sql-table th,.sql-table td { text-align:left; padding:6px; border-bottom:1px solid var(--line); white-space:nowrap; }
-    .sql-result small { overflow-wrap:anywhere; }
+    .sql-result small { overflow-wrap:anywhere; display:block; }
+    .process-list { border:1px solid var(--line); border-radius:8px; padding:8px; display:grid; gap:6px; min-width:0; }
+    .process-list summary { cursor:pointer; color:var(--accent); font-size:.74rem; font-weight:650; }
+    .process-list label { display:grid; gap:3px; margin:5px 0; font-size:.72rem; }
+    .process-list select,.process-list input { max-width:100%; min-width:0; font-size:.72rem; }
+    .process-list small { display:block; overflow-wrap:anywhere; }
+    .process-list-actions { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+    .sql-export { margin:6px 0; font-size:.72rem; }
+    .chat-window .chat-composer { max-height:65%; overflow-y:auto; min-height:0; }
+
   `],
   template: `
     <main class="ai-ready-page">
@@ -496,6 +505,10 @@ type HubShortcut = {tab: HubTab; number: string; title: string; description: str
                     <div class="sql-table"><table><thead><tr>@for (column of query.colunas; track $index) {<th scope="col">{{ column }}</th>}</tr></thead><tbody>
                       @for (row of query.linhas; track $index) {<tr>@for (value of row; track $index) {<td>{{ value === null ? "NULL" : value }}</td>}</tr>}
                     </tbody></table></div>
+                    @if (query.escopo; as scope) {
+                      <small><strong>Lista de processos:</strong> {{ scope.encontrados }}/{{ scope.enviados }} identificadores encontrados · {{ scope.nao_encontrados }} não encontrados · {{ scope.duplicados }} repetidos removidos.</small>
+                    }
+                    <button type="button" class="secondary sql-export" [disabled]="exporting()" (click)="exportChatResult(query)">{{ exporting() ? 'Gerando Excel…' : 'Baixar Excel (.xlsx)' }}</button>
                     @if (query.truncado) {<small>Resultado parcial: limite de linhas atingido.</small>}
                     <details><summary>SQL executado e fontes</summary><pre>{{ query.sql }}</pre><small>Catálogo: {{ query.versao_catalogo }} ({{ query.catalogo_sha256 }})</small>
                       @for (source of query.fontes | keyvalue; track source.key) {<small>{{ source.key }} · SHA-256: {{ source.value }}</small>}
@@ -515,14 +528,35 @@ type HubShortcut = {tab: HubTab; number: string; title: string; description: str
 
           <form class="chat-composer" (submit)="sendChat($event)">
             <label class="sql-mode" for="chat-mode">Fonte da resposta
-              <select id="chat-mode" name="chatMode" [(ngModel)]="chatMode" [disabled]="chatLoading()">
+              <select id="chat-mode" name="chatMode" [(ngModel)]="chatMode" [disabled]="chatLoading() || listValidating() || !!processList()">
                 <option value="auto" [disabled]="!configuration()?.chat_sql_configurado">Automático</option>
                 <option value="dados" [disabled]="!configuration()?.chat_sql_configurado">Base de dados (SQL)</option>
                 <option value="corporativo" [disabled]="!configuration()?.chat_qa_configurado">Assistente corporativo</option>
               </select>
             </label>
-            @if (!configuration()?.chat_sql_configurado) {<small class="chat-context-hint">Base de dados indisponível. Verifique o catálogo, a publicação e a configuração do text_generator.</small>}
+            @if (!configuration()?.chat_sql_configurado) {<small class="chat-context-hint">{{ configuration()?.chat_sql_motivo || 'Base de dados indisponível. Verifique o catálogo, a publicação e a configuração do text_generator.' }} <button type="button" class="secondary" (click)="checkConnection()" [disabled]="chatLoading() || listValidating()">Verificar novamente</button></small>}
             @if (chatMode === 'dados') {<small class="chat-context-hint">Consulta somente as tabelas cadastradas, sem usar o identificador dos autos.</small>}
+            <details class="process-list" [open]="!!processList() || listValidating() || !!listError()">
+              <summary>Consultar lista de processos (Excel ou CSV) @if (processList(); as list) { · {{ list.preview.enviados }} IDs }</summary>
+              @if (processList(); as list) {
+                <small><strong>{{ list.file.name }}</strong> · {{ list.preview.enviados }} únicos · {{ list.preview.duplicados }} repetidos removidos.</small>
+                <small>Lista ativa: todas as perguntas ficam restritas aos processos enviados.</small>
+                <div class="process-list-actions"><button type="button" class="secondary" [disabled]="chatLoading() || listValidating()" (click)="clearProcessList()">Remover lista</button></div>
+              } @else {
+                <label>Tipo de identificador
+                  <select name="processListType" [(ngModel)]="processListType" [disabled]="chatLoading() || listValidating()">
+                    <option value="processo_id">Identificador da base (processo_id)</option><option value="gcpj">GCPJ</option><option value="cnj">Número CNJ</option><option value="conectajur">ConectaJur</option>
+                  </select>
+                </label>
+                <label>Arquivo (.xlsx ou .csv)
+                  <input type="file" accept=".xlsx,.csv" [disabled]="chatLoading() || listValidating() || !configuration()?.chat_sql_configurado" (change)="uploadProcessList($event)" />
+                </label>
+                <small>Use a primeira linha como cabeçalho: {{ processListType }}. IDs em formato Texto; até 5 MB e 5.000 linhas. Excel: primeira aba.</small>
+              }
+              @if (listValidating()) {<small role="status">Validando lista…</small>}
+              @if (listError()) {<p class="chat-context-error" role="alert">{{ listError() }}</p><button type="button" class="secondary" (click)="clearProcessList()">Cancelar tentativa de upload</button>}
+            </details>
+            @if (!processList()) {
             <div class="chat-context-controls" role="group" aria-label="Identificador de referência para a pergunta">
               <label for="chat-reference-type">
                 <span>Tipo de identificador</span>
@@ -545,6 +579,7 @@ type HubShortcut = {tab: HubTab; number: string; title: string; description: str
             <small class="chat-context-hint">Preencha o valor para acrescentar automaticamente a referência à pergunta. Sem valor, a pergunta é enviada sem complemento.</small>
             @if (chatReferenceError()) {
               <p class="chat-context-error" role="alert">{{ chatReferenceError() }}</p>
+            }
             }
             <div class="chat-composer-row">
               <textarea
@@ -644,6 +679,12 @@ export class ChatbotPageComponent implements OnDestroy {
   readonly chatMessages = signal<UiChatMessage[]>([]);
   chatDraft = '';
   chatMode: ChatMode = 'auto';
+  processListType: ProcessListType = 'processo_id';
+  readonly processList = signal<{file: File; preview: ProcessListPreview} | null>(null);
+  readonly listValidating = signal(false);
+  readonly listError = signal('');
+  readonly exporting = signal(false);
+  private listRevision = 0;
   readonly chatReferenceOptions = CHAT_REFERENCE_OPTIONS;
   readonly maxChatReferenceLength = MAX_CHAT_REFERENCE_LENGTH;
   readonly chatReferenceError = signal('');
@@ -662,6 +703,8 @@ export class ChatbotPageComponent implements OnDestroy {
   // O modo selecionado é um campo do formulário; a disponibilidade é avaliada a cada interação.
   chatAvailable(): boolean {
     const config = this.configuration();
+    if (this.listValidating() || this.listError()) return false;
+    if (this.processList()) return Boolean(config?.chat_sql_configurado);
     if (this.chatMode === 'dados') return Boolean(config?.chat_sql_configurado);
     if (this.chatMode === 'corporativo') return Boolean(config?.chat_qa_configurado);
     return Boolean(config?.chat_sql_configurado);
@@ -688,6 +731,7 @@ export class ChatbotPageComponent implements OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.clearProcessList();
     this.localDocuments().forEach(item => URL.revokeObjectURL(item.url));
     const workspaceId = this.workspace()?.workspace_id;
     if (workspaceId) this.api.discard(workspaceId).subscribe({error: () => undefined});
@@ -859,6 +903,7 @@ export class ChatbotPageComponent implements OnDestroy {
     this.hasSearched.set(false);
     this.docketAnswer.set(null);
     this.chatMessages.set([]);
+    this.clearProcessList();
     this.questionDraft = '';
     this.searchDraft = '';
     this.chatDraft = '';
@@ -924,15 +969,71 @@ export class ChatbotPageComponent implements OnDestroy {
     void this.submitChat();
   }
 
+  async uploadProcessList(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file || this.chatLoading() || this.listValidating()) return;
+    this.listError.set('');
+    if (!/\.(xlsx|csv)$/i.test(file.name) || file.size > 5 * 1024 * 1024 || !file.size) {
+      this.listError.set('Selecione um CSV ou XLSX válido de até 5 MB.');
+      return;
+    }
+    const kind = this.processListType;
+    const revision = ++this.listRevision;
+    this.listValidating.set(true);
+    try {
+      const preview = await firstValueFrom(this.api.validateProcessList(file, kind));
+      if (revision !== this.listRevision) return;
+      this.processList.set({file, preview});
+      this.chatMode = 'dados';
+      this.chatReferenceError.set('');
+    } catch (error) {
+      if (revision !== this.listRevision) return;
+      this.listError.set('Lista não ativada. Confira o arquivo, o cabeçalho e o mapeamento do identificador.');
+      this.notifications.error(error);
+    } finally {
+      if (revision === this.listRevision) this.listValidating.set(false);
+    }
+  }
+
+  clearProcessList(): void {
+    this.listRevision++;
+    this.processList.set(null);
+    this.listError.set('');
+    this.listValidating.set(false);
+  }
+
+  async exportChatResult(query: SqlQueryResult): Promise<void> {
+    if (this.exporting()) return;
+    this.exporting.set(true);
+    try {
+      const blob = await firstValueFrom(this.api.exportResult(query));
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = 'resultado_consulta.xlsx';
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+      this.notifications.error(error);
+    } finally {
+      this.exporting.set(false);
+    }
+  }
+
   private async submitChat(): Promise<void> {
     const question = this.chatDraft.trim();
     if (!this.chatAvailable() || !question || this.chatLoading()) return;
 
     // Captura o contexto no momento do envio; alterar os campos depois não modifica a solicitação anterior.
+    const list = this.processList();
     const referenceType = this.chatReferenceType;
-    const referenceValue = this.chatMode === 'dados' ? '' : this.chatReferenceValue.trim();
+    const referenceValue = list || this.chatMode === 'dados' ? '' : this.chatReferenceValue.trim();
     // Referências explícitas preservam o comportamento original do Q&A no modo automático.
-    const mode: ChatMode = this.chatMode === 'auto' && referenceValue ? 'corporativo' : this.chatMode;
+    const mode: ChatMode = list ? 'dados' : this.chatMode === 'auto' && referenceValue ? 'corporativo' : this.chatMode;
     let outgoingPrompt: string;
     try {
       outgoingPrompt = buildContextualChatPrompt(question, referenceType, referenceValue);
@@ -943,12 +1044,12 @@ export class ChatbotPageComponent implements OnDestroy {
     }
 
     const referenceOption = this.chatReferenceOptions.find(item => item.value === referenceType);
-    const referenceLabel = referenceValue && referenceOption ? `${referenceOption.label}: ${referenceValue}` : undefined;
+    const referenceLabel = list ? `Lista: ${list.file.name} (${list.preview.enviados} IDs)` : referenceValue && referenceOption ? `${referenceOption.label}: ${referenceValue}` : undefined;
     this.chatMessages.update(items => [...items, {role: 'user', content: question, referenceLabel}]);
     this.chatDraft = '';
     this.chatLoading.set(true);
     try {
-      const response = await firstValueFrom(this.api.chat(outgoingPrompt, mode));
+      const response = await firstValueFrom(list ? this.api.chatWithList(outgoingPrompt, list.file, list.preview.tipo) : this.api.chat(outgoingPrompt, mode));
       this.chatMessages.update(items => [...items, {role: 'assistant', content: response.resposta, consulta: response.consulta ?? undefined, aviso: response.aviso}]);
     } catch (error) {
       this.notifications.error(error);

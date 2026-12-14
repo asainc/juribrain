@@ -240,3 +240,7 @@ Consulte [`docs/BEHAVIOR_CORRECAO_FEED_E_CONTROLE.md`](docs/BEHAVIOR_CORRECAO_FE
 ### Consultas analíticas no agente conversacional
 
 O chatbot montado possui modo automático e modo SQL para consultar uma base isolada, materializada a partir de Parquet. Veja [guia Text-to-SQL, demonstração e inclusão de tabelas](applications/chatbot/docs/ANALYTICS_SQL.md). O importador usa uma dependência opcional isolada do chatbot; não exige alterar as demais aplicações.
+
+### Nova experiência do chatbot (experimental)
+
+Abra `/chatbot` para histórico de conversas, pesquisa de identificadores, consultas SQL e ferramentas de mídia. A versão anterior permanece disponível em `/chatbot/classico`. Consulte [o guia da nova experiência](applications/chatbot/docs/CHAT_EXPERIENCE.md) para configuração, testes e limitações. O histórico é temporário por aba; imagens livres e transcrição dependem de provedor corporativo aprovado.

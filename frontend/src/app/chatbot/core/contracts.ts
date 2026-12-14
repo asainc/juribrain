@@ -58,10 +58,13 @@ export type ChatMessage = {
   content: string;
 };
 
+export type ProcessListType = 'processo_id' | 'gcpj' | 'cnj' | 'conectajur';
+export type ProcessListPreview = {tipo: ProcessListType; enviados: number; duplicados: number; arquivo_sha256: string};
+export type ProcessScopeSummary = ProcessListPreview & {encontrados: number; nao_encontrados: number};
 export type SqlQueryResult = {
   sql: string; interpretacao: string; versao_catalogo: string; base_sintetica: boolean;
   colunas: string[]; linhas: (string | number | null)[][]; truncado: boolean;
-  fontes: Record<string, string>; catalogo_sha256: string;
+  fontes: Record<string, string>; catalogo_sha256: string; escopo?: ProcessScopeSummary | null;
 };
 export type ChatMode = 'auto' | 'dados' | 'corporativo';
 
@@ -77,6 +80,7 @@ export type AiReadyConfiguration = {
   geracao_texto_configurada: boolean;
   chat_qa_configurado: boolean;
   chat_sql_configurado?: boolean;
+  chat_sql_motivo?: string | null;
   limite_arquivos: number;
   limite_mb_por_arquivo: number;
   limite_total_mb: number;

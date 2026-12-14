@@ -2,7 +2,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { ApiConfiguration } from '../../core/config';
-import { AiReadyConfiguration, ChatMode, ChatResponse, Health, ProcessWorkspaceResponse, DocketSearchResponse, DocketAnswer } from './contracts';
+import { AiReadyConfiguration, ChatMode, ChatResponse, Health, ProcessWorkspaceResponse, DocketSearchResponse, DocketAnswer, ProcessListType, ProcessListPreview, SqlQueryResult } from './contracts';
 
 @Injectable({providedIn: 'root'})
 export class AiReadyApiService {
@@ -26,6 +26,26 @@ export class AiReadyApiService {
 
   chat(pergunta: string, modo: ChatMode = 'auto') {
     return this.http.post<ChatResponse>(`${this.config.chatbotBaseUrl}/ai-ready/chat`, {pergunta, modo});
+  }
+
+  // Reenvia o arquivo a cada pergunta: nenhum token de lista nem estado persistente no servidor.
+  validateProcessList(file: File, tipo: ProcessListType) {
+    const data = new FormData();
+    data.append('file', file, file.name);
+    data.append('tipo', tipo);
+    return this.http.post<ProcessListPreview>(`${this.config.chatbotBaseUrl}/ai-ready/chat/lista/validar`, data);
+  }
+
+  chatWithList(pergunta: string, file: File, tipo: ProcessListType) {
+    const data = new FormData();
+    data.append('file', file, file.name);
+    data.append('tipo', tipo);
+    data.append('pergunta', pergunta);
+    return this.http.post<ChatResponse>(`${this.config.chatbotBaseUrl}/ai-ready/chat/lista`, data);
+  }
+
+  exportResult(result: SqlQueryResult) {
+    return this.http.post(`${this.config.chatbotBaseUrl}/ai-ready/chat/exportar`, result, {responseType: 'blob'});
   }
 
   search(workspaceId: string, question: string) {

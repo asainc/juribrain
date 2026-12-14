@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from applications.chatbot.backend.errors import ServiceError
 from .catalog import ROOT, load_catalog
 from .database import execute_query, open_database
+from .process_scope import ProcessScope, scope_mapping, scoped_catalog
 
 logger = logging.getLogger('ai_ready')
 
@@ -42,19 +43,38 @@ class AnalyticsService:
 
     def available(self) -> bool:
         """A base precisa existir e estar sincronizada; demo é bloqueada fora do local."""
-        try:
-            self._ready_catalog()
-            return True
-        except (OSError, ValueError, sqlite3.Error, KeyError, TypeError):
-            return False
+        return self.availability_reason() is None
 
-    def ask(self, question: str, mode: str):
+    def availability_reason(self) -> str | None:
+        """Diagnóstico seguro para a interface, sem revelar caminhos nem valores da base."""
+        try:
+            catalog = load_catalog()
+        except (OSError, ValueError, TypeError, KeyError):
+            return 'Catálogo de metadados ausente ou inválido.'
+        if catalog.synthetic and self.settings.environment != 'local':
+            return 'A base demonstrativa só está disponível em ambiente local.'
+        if not self.bridge.configured:
+            return 'Configure BRADESCO_TEXT_MODEL no .env e reinicie o backend.'
+        try:
+            connection, _ = open_database(catalog)
+            connection.close()
+        except ValueError:
+            return 'Banco incompatível com o catálogo. Reconstrua a base SQLite.'
+        except (OSError, sqlite3.Error, KeyError, TypeError):
+            return 'Banco SQLite ausente, inacessível ou inválido. Confira a publicação.'
+        return None
+
+    def ask(self, question: str, mode: str, scope: ProcessScope | None = None):
         """Retorna None somente quando o roteador autoriza o Q&A existente."""
         try:
             catalog = self._ready_catalog()
         except (OSError, ValueError, sqlite3.Error, KeyError, TypeError):
             raise ServiceError('Consulta de dados indisponível. Configure text_generator e publique uma base compatível; para perguntas gerais, selecione Assistente corporativo.', 503, code='ANALYTICS_UNAVAILABLE') from None
-        prompt = (ROOT / 'prompts' / 'analytics_sql.md').read_text(encoding='utf-8') + '\n' + json.dumps({'mode': mode, 'question': question, 'catalog': catalog.prompt_metadata()}, ensure_ascii=False)
+        mapping = scope_mapping(catalog, scope.kind) if scope else None
+        if scope:
+            mode = 'dados'
+        metadata = scoped_catalog(catalog, mapping) if scope else catalog.prompt_metadata()
+        prompt = (ROOT / 'prompts' / 'analytics_sql.md').read_text(encoding='utf-8') + '\n' + json.dumps({'mode': mode, 'question': question, 'catalog': metadata, 'scope_active': scope is not None}, ensure_ascii=False)
         if len(prompt) > self.settings.bradesco_prompt_max_chars:
             raise ServiceError('Catálogo excede o limite de contexto. Reduza ou segregue os metadados.', 422, code='ANALYTICS_CONTEXT_LIMIT')
         raw = self.bridge.generate_text(prompt, max_tokens=3500).strip()
@@ -73,7 +93,7 @@ class AnalyticsService:
         if plan.route != 'data':
             return {'resposta': plan.explanation if plan.route == 'clarify' else 'A pergunta não pode ser respondida pelas tabelas cadastradas.', 'aviso': 'Nenhuma consulta foi executada.', 'origem': 'esclarecimento'}
         try:
-            result = execute_query(catalog, plan.sql)
+            result = execute_query(catalog, plan.sql, scope, mapping)
         except (sqlite3.Error, ValueError, OSError, KeyError, TypeError):
             logger.warning('analytics_query_rejected sql_sha256=%s', hashlib.sha256(plan.sql.encode()).hexdigest())
             raise ServiceError('A consulta não foi executada ou excedeu os limites. Revise a pergunta e os metadados; nenhum resultado foi inferido.', 422, code='ANALYTICS_QUERY_REJECTED') from None
@@ -86,6 +106,9 @@ class AnalyticsService:
             answer = f'Resultado: {value if value is not None else "sem valor (NULL)"}.'
         else:
             answer = f'A consulta retornou {len(rows)} linha(s) exibida(s). Confira a tabela de resultados.'
+        if scope:
+            info = result['escopo']
+            answer += f" Escopo: {info['encontrados']} de {info['enviados']} identificadores encontrados nas tabelas mapeadas."
         if result['truncado']:
             answer += ' Resultado parcial: refine a pergunta para ver menos linhas.'
         return {'resposta': answer, 'aviso': 'Base fictícia de demonstração.' if catalog.synthetic else 'Resultado da base publicada; valide a interpretação e a atualização dos dados.', 'origem': 'sql', 'consulta': {'sql': plan.sql, 'interpretacao': plan.explanation, 'versao_catalogo': catalog.version, 'base_sintetica': catalog.synthetic, **result}}

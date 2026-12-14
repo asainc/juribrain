@@ -1,0 +1,18 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const Module = require('node:module');
+const ts = require('typescript');
+const root = path.resolve(__dirname,'..');
+const read = f => fs.readFileSync(path.join(root,f),'utf8');
+const dir='src/app/chatbot/experience/';
+function loadHistory(){const file=path.join(root,dir,'chat-history.ts');const js=ts.transpileModule(fs.readFileSync(file,'utf8'),{fileName:file,compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;const compiled=new Module(file,module);compiled.filename=file;compiled.paths=Module._nodeModulePaths(path.dirname(file));compiled._compile(js,file);return compiled.exports;}
+const {matchesThread,newThread,threadTitle}=loadHistory();
+test('pesquisa por CNJ com e sem pontuação, GCPJ e ConectaJur de mensagens anteriores',()=>{const t=newThread('a','auto');t.title='Revisão de crédito';t.referenceValue='0000000-00.2026.8.26.0000';t.messages=[{id:'1',role:'user',content:'Resuma a petição',reference:'GCPJ: 000123'},{id:'2',role:'user',content:'ConectaJur: ABC/2026-7'}];for(const q of ['00000000020268260000','0000000-00.2026.8.26.0000','000123','ABC20267','REVISAO','petição'])assert.equal(matchesThread(t,q),true,q);assert.equal(matchesThread(t,'ZZ999'),false);});
+test('não cruza identificadores entre mensagens; pesquisa resultados tabulares',()=>{const t=newThread('a','dados');t.messages=[{id:'1',role:'user',content:'123'},{id:'2',role:'assistant',content:'456',result:{linhas:[['DEMO-0001']]}}];assert.equal(matchesThread(t,'123456'),false);assert.equal(matchesThread(t,'DEMO0001'),true);});
+test('novas conversas isolam anexos, mensagens e rascunhos',()=>{const a=newThread('a','dados',1),b=newThread('b','auto',2);a.pdfs.push({name:'demo.pdf'});a.messages.push({id:'1',role:'user',content:'Exemplo'});a.draft='x';assert.equal(b.pdfs.length,0);assert.equal(b.messages.length,0);assert.equal(b.draft,'');assert.equal(threadTitle('  pergunta\n de exemplo '),'pergunta de exemplo');});
+test('rota clássica preservada e nova rota usa componente separado',()=>{const routes=read('src/app/app.routes.ts');assert.match(routes,/path: 'chatbot\/classico'.*ChatbotPageComponent/);assert.match(routes,/path: 'chatbot'.*ChatExperienceComponent/);});
+test('nova página reaproveita os endpoints e oferece controles responsivos',()=>{const component=read(dir+'chat-experience.component.ts'),html=read(dir+'chat-experience.component.html'),css=read(dir+'chat-experience-layout.scss');for(const action of ['api.chat(','api.chatWithList(','api.validateProcessList(','api.exportResult(','api.analyze(','api.askDocuments(','api.discard('])assert.ok(component.includes(action),action);for(const control of ['Pesquisar conversas','Ajustar largura do histórico','Adicionar arquivos PDF','Adicionar Excel ou CSV','Adicionar áudio','Criar imagem','Baixar Excel'])assert.ok(html.includes(control),control);assert.match(css,/app-chat-experience\s*\{/);assert.match(css,/@media\(max-width:760px\)/);assert.match(html,/\[src\]="image.url"/);assert.doesNotMatch(html,/innerHTML/);});
+test('todos os novos arquivos TypeScript têm sintaxe válida',()=>{for(const name of fs.readdirSync(path.join(root,dir)).filter(f=>f.endsWith('.ts'))){const result=ts.transpileModule(read(dir+name),{fileName:name,compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ES2022,experimentalDecorators:true},reportDiagnostics:true});assert.deepEqual((result.diagnostics??[]).filter(d=>d.category===ts.DiagnosticCategory.Error),[],name);}});

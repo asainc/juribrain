@@ -122,6 +122,17 @@ class ChatRequest(Contract):
     modo: Literal["auto", "dados", "corporativo"] = "corporativo"
 
 
+class ProcessScopeSummary(Contract):
+    """Contagens de correspondência da lista, sem expor os identificadores."""
+
+    tipo: Literal["processo_id", "gcpj", "cnj", "conectajur"]
+    enviados: int = Field(ge=1, le=5000)
+    duplicados: int = Field(ge=0, le=5000)
+    arquivo_sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
+    encontrados: int = Field(ge=0, le=5000)
+    nao_encontrados: int = Field(ge=0, le=5000)
+
+
 class SqlQueryResult(Contract):
     """Resultado efetivamente executado e proveniência da base analítica."""
 
@@ -134,6 +145,7 @@ class SqlQueryResult(Contract):
     truncado: bool
     fontes: dict[str, str]
     catalogo_sha256: str
+    escopo: ProcessScopeSummary | None = None
 
 
 class ChatResponse(Contract):
@@ -152,6 +164,7 @@ class AiReadyConfiguration(Contract):
     geracao_texto_configurada: bool
     chat_qa_configurado: bool
     chat_sql_configurado: bool = False
+    chat_sql_motivo: str | None = None
     limite_arquivos: int
     limite_mb_por_arquivo: int
     limite_total_mb: int

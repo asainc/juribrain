@@ -1,0 +1,39 @@
+{
+  "base": "ecossistema_juridico_chatbot_lista_processos_excel_completo.zip",
+  "original_files": 607,
+  "unchanged_original_files": 599,
+  "modified_original_files": [
+    ".env.example",
+    "CHANGELOG.md",
+    "MANIFEST_SHA256.txt",
+    "README.md",
+    "applications/chatbot/backend/principal.py",
+    "frontend/angular.json",
+    "frontend/src/app/app.component.ts",
+    "frontend/src/app/app.routes.ts"
+  ],
+  "removed_original_files": [],
+  "added_files": [
+    "applications/chatbot/backend/routers/media.py",
+    "applications/chatbot/backend/services/chat_media.py",
+    "applications/chatbot/docs/CHAT_EXPERIENCE.md",
+    "applications/chatbot/docs/INTEGRIDADE_NOVA_EXPERIENCIA.json",
+    "frontend/src/app/chatbot/experience/chat-experience-layout.scss",
+    "frontend/src/app/chatbot/experience/chat-experience.component.html",
+    "frontend/src/app/chatbot/experience/chat-experience.component.scss",
+    "frontend/src/app/chatbot/experience/chat-experience.component.ts",
+    "frontend/src/app/chatbot/experience/chat-history.ts",
+    "frontend/src/app/chatbot/experience/chat-icon.component.ts",
+    "frontend/src/app/chatbot/experience/chat-media-api.service.ts",
+    "frontend/src/app/chatbot/experience/chat-session.service.ts",
+    "frontend/tests/chat-experience.test.cjs",
+    "tests/test_chatbot_media_experience.py"
+  ],
+  "classic_sha256": "654fd45e4dc557474372b369405989506cfb9ab1ef08347e1a9acee5343b02e0",
+  "other_application_files_verified": 313,
+  "python_tests_passed": 48,
+  "python_tests_skipped": 1,
+  "frontend_tests_passed": 91,
+  "frontend_build": "not_run_angular_dependencies_unavailable",
+  "media_provider": "not_configured; tested_with_stub"
+}

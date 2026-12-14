@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from applications.chatbot.backend.analytics.service import AnalyticsService
+from applications.chatbot.backend.analytics.process_scope import ProcessScope
 from applications.chatbot.backend.config import Settings
 from applications.chatbot.backend.contracts import ChatResponse
 from applications.chatbot.backend.errors import ServiceError
@@ -16,12 +17,16 @@ class ChatService:
         self.bridge = bridge
         self.analytics = AnalyticsService(settings, bridge)
 
-    def ask(self, question: str, mode: str = "corporativo") -> ChatResponse:
+    def ask(self, question: str, mode: str = "corporativo", scope: ProcessScope | None = None) -> ChatResponse:
         """Roteia consultas de dados; preserva o Q&A sem reescrita quando selecionado."""
+        if scope is not None:
+            mode = "dados"
         if mode != "corporativo":
-            result = self.analytics.ask(question, mode)
+            result = self.analytics.ask(question, mode, scope) if scope else self.analytics.ask(question, mode)
             if result is not None:
                 return ChatResponse(**result)
+        if scope is not None:
+            raise ServiceError("Consulta da lista não pode ser enviada ao assistente corporativo.", 422, code="PROCESS_SCOPE_REQUIRED")
         if not self.bridge.qa_configured:
             raise ServiceError(
                 "O workflow corporativo de perguntas e respostas não está configurado.",

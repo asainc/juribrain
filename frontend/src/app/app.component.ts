@@ -13,8 +13,15 @@ import { NotificationsComponent as AuditNotificationsComponent } from './auditor
   selector: 'app-root',
   standalone: true,
   imports: [RouterLink, RouterLinkActive, RouterOutlet, NotificationsComponent, AuditNotificationsComponent],
+  styles: [`
+    .application-shell.chat-experience-shell {grid-template-columns:minmax(0,1fr); --app-sidebar-width:0px;}
+    .chat-experience-shell .platform-sidebar {display:none;}
+    .chat-experience-shell .application-content-shell {height:100dvh;min-height:0;overflow:hidden;}
+    .chat-experience-shell .route-content {display:flex;flex-direction:column;overflow:hidden;}
+    .chat-experience-shell .application-bar {flex-shrink:0;}
+  `],
   template: `
-    <div class="application-shell" [class.nav-collapsed]="navigationCollapsed()" [class.module-audit]="isAudit()">
+    <div class="application-shell" [class.nav-collapsed]="navigationCollapsed()" [class.module-audit]="isAudit()" [class.chat-experience-shell]="isNewChat()">
       <aside class="platform-sidebar" [class.collapsed]="navigationCollapsed()" aria-label="Aplicações do ecossistema jurídico">
         <div class="platform-sidebar-header">
           <button type="button" class="sidebar-toggle global-toggle" (click)="toggleNavigation()"
@@ -71,7 +78,7 @@ import { NotificationsComponent as AuditNotificationsComponent } from './auditor
                 <span>Agentes sintéticos</span><span>Cenários e eventos</span><span>Experimentos</span>
               </nav>
             }
-            @if (activeApplication().key === 'chatbot') {
+            @if (activeApplication().key === 'chatbot' && !isNewChat()) {
               <nav aria-label="Recursos do chatbot" class="top-level-nav top-level-nav--context">
                 <span>Processos cíveis e trabalhistas</span><span>Agenda e evidências</span><span>Perguntas aos autos</span>
               </nav>
@@ -93,6 +100,7 @@ export class AppComponent {
   readonly currentUrl = signal(this.router.url);
   readonly applications: readonly ApplicationDescriptor[] = APPLICATIONS;
   readonly activeApplication = computed<ApplicationDescriptor>(() => applicationForUrl(this.currentUrl()));
+  readonly isNewChat = computed(() => this.currentUrl().split(/[?#]/)[0] === '/chatbot');
   readonly isAudit = computed(() => this.activeApplication().key === 'auditoria');
   readonly isHome = computed(() => this.activeApplication().key === 'home');
   constructor() {

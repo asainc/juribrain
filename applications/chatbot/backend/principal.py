@@ -16,7 +16,7 @@ from applications.chatbot.backend.access import require_access
 from applications.chatbot.backend.config import Settings, load_settings
 from applications.chatbot.backend.contracts.base import Contract
 from applications.chatbot.backend.errors import ServiceError
-from applications.chatbot.backend.routers import processes
+from applications.chatbot.backend.routers import processes, media
 from applications.chatbot.backend.services.bradesco_bridge import BradescoBridgeClient
 from applications.chatbot.backend.services.chat_service import ChatService
 from applications.chatbot.backend.services.process_intelligence import ProcessIntelligenceService
@@ -133,6 +133,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return Health()
 
     api.include_router(processes.router)
+    api.include_router(media.router)
     app.include_router(api, prefix=API_PREFIX)
     return app
 

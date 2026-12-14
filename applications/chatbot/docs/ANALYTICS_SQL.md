@@ -158,3 +158,7 @@ Os testes usam um substituto controlado do modelo; não medem qualidade do model
 - Métricas do modelo: não medidas (API corporativa indisponível no ambiente da entrega).
 - Limitações: sem conversação multi-turno na base, autorização granular e validação semântica independente; SQLite local não é um data warehouse distribuído.
 - Validação técnica: 11/12/2026, testes automatizados locais com stub; responsável técnico de homologação a designar pelo time.
+
+## Extensão: lista de processos e Excel
+
+Consulte [PROCESS_LIST_EXPORT.md](PROCESS_LIST_EXPORT.md) para o passo a passo de upload, mapeamento de IDs e exportação.

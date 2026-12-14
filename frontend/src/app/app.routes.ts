@@ -8,7 +8,9 @@ export const routes: Routes = [
   {path: 'bjn', loadComponent: () => import('./bjn/bjn-page.component').then(m => m.BjnPageComponent)},
   {path: 'behavior', loadComponent: () => import('./behavioral-lab/behavioral-lab-page.component').then(m => m.BehavioralLabPageComponent)},
   {path: 'laboratorio-comportamental', redirectTo: 'behavior', pathMatch: 'full'},
-  {path: 'chatbot', loadComponent: () => import('./chatbot/chatbot-page.component').then(m => m.ChatbotPageComponent)},
+  {path: 'chatbot/classico', loadComponent: () => import('./chatbot/chatbot-page.component').then(m => m.ChatbotPageComponent)},
+  {path: 'chatbot', pathMatch: 'full', loadComponent: () => import('./chatbot/experience/chat-experience.component').then(m => m.ChatExperienceComponent)},
+  {path: 'chatbot/novo', redirectTo: 'chatbot', pathMatch: 'full'},
   {path: 'ai-ready', redirectTo: 'chatbot', pathMatch: 'full'},
   {path: 'auditoria-pagamentos', children: [
     {path: 'calculo', loadComponent: () => import('./auditoria/calculation/calculation-page.component').then(m => m.CalculationPageComponent)},

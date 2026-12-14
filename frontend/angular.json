@@ -29,7 +29,8 @@
               "src/ecosystem.scss",
               "src/app/bjn/demands/demands.scss",
               "src/demand-dashboard.scss",
-              "src/behavioral-lab.scss"
+              "src/behavioral-lab.scss",
+              "src/app/chatbot/experience/chat-experience-layout.scss"
             ]
           },
           "configurations": {

@@ -1,3 +1,10 @@
+## 2026-12-13 — Chatbot: lista de processos e exportação Excel
+
+- Upload CSV/XLSX e consulta SQL sobre cópia efêmera restrita aos identificadores mapeados, sem fallback para carteira inteira.
+- Download XLSX do resultado exibido, com aba de rastreabilidade e sinalização de truncamento; diagnóstico da disponibilidade SQL.
+- Mantidos os demais produtos; documentação e decisões em `applications/chatbot/docs/PROCESS_LIST_EXPORT.md`.
+- Homologação corporativa, build Angular e importação real Parquet pendentes. Sem novas dependências de runtime.
+
 ## 2026-11-17 — Chatbot: identificador contextual fixo na janela de conversa
 
 - Incluídos seletor GCPJ / Número CNJ / Número ConectaJur e entrada do valor no compositor do chat.
@@ -179,3 +186,11 @@ Os históricos de origem do BJN e do chatbot permanecem em suas documentações 
 - Decisão técnica: SQLite da biblioteca padrão reduz dependências no runtime; PyArrow fixado apenas no importador. API antiga e demais aplicações preservadas.
 - Decisão técnica: sem fallback de dados após erro SQL e sem segunda chamada com resultados ao modelo. Interpretação da IA é identificada separadamente.
 - Validação: testes locais com stub; PyArrow, build Angular e Bridge real dependem de homologação. Responsável de homologação a definir pelo time.
+
+## 2026-12-14 — Chatbot: nova experiência conversacional experimental
+
+- Nova rota `/chatbot` com histórico temporário, pesquisa de GCPJ/CNJ/ConectaJur, painel redimensionável e responsivo, mensagens centrais e atalhos por ícones. A página original é preservada em `/chatbot/classico`.
+- Mantidos os contratos de Q&A, referências processuais, SQL, lista CSV/XLSX, exportação Excel e análise de PDFs; funcionalidades documentais completas continuam no hub clássico.
+- Adicionadas geração de diagramas SVG com texto corporativo, visualização dos resultados SQL, reprodução de áudio local e adaptador opcional para imagens raster e transcrição. Sem provedor externo presumido.
+- Decisão: histórico em memória por aba; nenhuma gravação durável de conteúdo jurídico nem reenvio automático de histórico ao modelo. Estilos exclusivos da nova rota, sem alteração dos budgets Angular.
+- Testes com stubs e instruções em `applications/chatbot/docs/CHAT_EXPERIENCE.md`. Homologação de build Angular, PyArrow e provedor real pendente. Responsável de homologação a definir pela equipe.
