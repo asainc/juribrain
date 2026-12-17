@@ -4,7 +4,7 @@
 
 ## 1. Visão geral e pré-requisitos
 
-A rota principal `/chatbot` tem três modos de resposta (Automático, Base de dados SQL, Assistente corporativo). No modo SQL, `text_generator` recebe apenas a pergunta e os metadados aprovados, gera uma instrução SQLite e o backend executa a consulta real em conexão de leitura. A Bridge Q&A (`agente_informacional`) é independente e executa os prompts por GCPJ. Nenhuma linha da base SQL é reenviada ao modelo automaticamente. A nova ferramenta de lote não depende do banco analítico.
+A rota principal `/chatbot` tem três modos de resposta (Automático, Base de dados SQL, Assistente corporativo). No modo SQL, `text_generator` recebe apenas a pergunta e os metadados aprovados, gera uma instrução SQLite e o backend executa a consulta real em conexão de leitura. A Bridge Q&A (`agente_informacional`) é independente e executa os prompts por GCPJ. Nenhuma linha da base SQL é reenviada ao modelo automaticamente. O lote híbrido usa SQLite quando um campo pode ser resolvido com segurança; sem base local compatível, usa a Bridge.
 
 Use Python 3.12, as versões do lock corporativo e o `.env` central. Para importar Parquet, instale `python -m pip install -r applications/chatbot/requirements-analytics.txt` no ambiente virtual homologado. O PyArrow é necessário só para a importação. Para SQL, configure `BRADESCO_TEXT_MODEL`; para lotes, `BRADESCO_QA_WORKFLOW_CODE`, autenticação e rede da Bridge no `.env` central. Não grave credenciais nos arquivos JSON nem exporte dados de produção para desenvolvimento.
 
@@ -16,7 +16,7 @@ O desenho atual utiliza **um SQLite analítico consolidado**, com uma tabela por
 2. Gere Parquet com os tipos exatos, em ambiente autorizado. Identificadores GCPJ e CNJ são texto (preserve zeros e pontuação conforme o padrão aprovado). Use nomes SQL minúsculos, sem espaços ou acentos: `gcpj`, `tipo_pessoa` etc.
 3. Coloque os arquivos em `applications/chatbot/data/` (ignorados pelo Git); o caminho é relativo a `applications/chatbot/`, não à raiz. O destino recomendado é `.runtime/analytics.sqlite3`. Não grave dados reais na pasta `examples`.
 4. Abra `applications/chatbot/config/analytics_catalog.json`, incremente `version`, mantenha as tabelas que deseja cruzar e acrescente as novas entradas em `tables`. `synthetic` deve representar a natureza real do snapshot; não altere apenas para contornar a restrição de ambiente.
-5. Cadastre `join_relationships`, `business_rules`, `filter_scenarios` e índices; veja os exemplos abaixo. Se usar a ferramenta de lista SQL, ajuste também `config/process_scope.json` com cada tabela autorizada e sua coluna TEXT de identificador. Tabelas não mapeadas não entram na lista restrita; o lote de workflow não usa esse mapeamento.
+5. Cadastre `join_relationships`, `business_rules`, `filter_scenarios` e índices; veja os exemplos abaixo. Se usar a ferramenta de lista SQL, ajuste também `config/process_scope.json` com cada tabela autorizada e sua coluna TEXT de identificador. Tabelas não mapeadas não entram na lista restrita; o lote híbrido também usa o mapeamento GCPJ e admite colunas TEXT declaradas literalmente como gcpj.
 6. Da raiz execute:
 
 ```bash
@@ -155,23 +155,9 @@ No nível superior de `analytics_catalog.json`, adicione `filter_scenarios`. Use
 
 Na resposta, **Filtros e critérios da consulta** mostra a interpretação proposta pela IA e os trechos extraídos do SQL executado (`WHERE`, `ON`, `USING`, `HAVING`, `WHEN`, `FILTER`, `LIMIT`, `OFFSET` e indicação de `NATURAL JOIN` quando encontrada). Cenários reconhecidos aparecem separadamente e não provam aplicação. A lista SQL ativa, se houver, mostra contagens de correspondência; a restrição é aplicada na materialização anterior à consulta e pode não aparecer no SQL. O SQL integral é a evidência definitiva: o extrator textual não é parser semântico, pode não resumir todos os critérios implícitos (por exemplo, `DISTINCT`, agregações, joins implícitos). Confira também unidades, período e denominador. A aba `Consulta` do Excel registra esses trechos e cenários.
 
-## 6. Executar workflow em lote
+## 6. Executar workflow em lote híbrido
 
-1. Na rota principal `/chatbot`, clique `+` → **Executar workflow em lote**. Não confunda com **Adicionar Excel ou CSV**, que filtra somente SQL.
-2. Anexe XLSX (primeira aba) ou CSV UTF-8 de até 5 MB, com uma única coluna chamada `gcpj` (ou outras colunas ignoradas). No XLSX, formate a coluna como texto antes de preencher; zeros à esquerda devem ser mantidos. Não use fórmulas, números Excel, notação científica ou IDs vazios. Veja `examples/workflow_gcpj_demo.csv` como estrutura fictícia; não envie esses IDs fictícios à Bridge real.
-3. Digite um pedido de 2 a 8.000 caracteres. Exemplo: “Extraia data de ajuizamento, valor da causa, pedidos principais e referências documentais. Use campos data_ajuizamento, valor_causa, pedidos, fontes. Quando não localizado, retorne nulo.” Não inclua outros identificadores no prompt.
-4. Envie. O backend valida a lista, remove duplicados, ordena IDs e aciona `BradescoBridgeClient.answer_question` para cada GCPJ único. O payload usa o workflow configurado na Bridge, `async_mode=false`, com o identificador exato e o pedido separado em JSON. O backend solicita `{"gcpj":"identificador","dados":{"campo":"valor"}}`. Se o workflow não suportar essa estrutura, marque para revisão e ajuste o prompt/contrato no ambiente corporativo. A Bridge não recebeu um novo endpoint ou credencial.
-5. Acompanhe progresso e contagens. **Cancelar lote** impede novas chamadas após a chamada corrente; não aborta a requisição já enviada. Erros individuais não interrompem o restante. Não há retry automático de chamada ao workflow (evita duplicar custo/execução). Após falha temporária de consulta de progresso, use **Retomar lote** na mesma aba se o token tiver sido recebido. Se a resposta de criação não chegar ao cliente, confira com o suporte antes de reenviar.
-6. Baixe `resultado_workflow_gcpj.xlsx` pela mensagem da conversa. A aba `Resultados` tem uma linha por GCPJ único, status, observação, campos extraídos em colunas dinâmicas (até 50 colunas principais) e resposta bruta para revisão quando aplicável. Se houver mais nomes distintos no lote, a aba `Campos adicionais` guarda os demais em formato GCPJ/campo/valor. A aba `Execucao` registra prompt, hash do arquivo e contagens. Os valores são texto literal (incluindo fórmulas), preservando identificadores e evitando execução de fórmulas; datas/valores para cálculos devem ser convertidos de forma consciente.
-
-| Status | Interpretação |
-|---|---|
-| `respondido` | JSON aceito e GCPJ declarado igual ao solicitado; ainda não é validação factual dos autos. |
-| `revisar` | Resposta sem formato/identificador consistente, campos inválidos ou texto reduzido; conferir fonte. Se GCPJ declarado divergir ou faltar em JSON, os campos são descartados. Texto não estruturado é mantido à parte para revisão, nunca tratado como extração validada. |
-| `erro` | Falha individual de integração/estrutura; código sanitizado na observação. |
-| `não processado` | Lote cancelado ou duração configurada excedida antes de iniciar a chamada. |
-
-Limites: `CHATBOT_BATCH_MAX_IDS=100` (1–500) e `CHATBOT_BATCH_MAX_SECONDS=3600` (30–14400), no `.env` central. O limite de duração é verificado entre chamadas; o timeout externo é `BRADESCO_TIMEOUT_SECONDS`. Até 50 campos por resposta, texto de 32.767 caracteres por célula e 64.000 por linha extraída; truncamentos sinalizados. Um lote ativo por processo do servidor, quatro resultados concluídos retidos por até uma hora (expiração automática ou descarte ao atingir o limite). O token aleatório é enviado no corpo das requisições, não na URL, e funciona como capacidade de acesso junto ao gateway. O Excel e o token ficam em memória; o navegador mantém a cópia baixável até excluir a conversa ou fechar/recarregar a aba. Reiniciar o servidor perde trabalhos/resultados em memória. Use um worker ou roteamento aderente ao mesmo worker; para escala multiusuário/multiworker, homologar fila durável, autenticação por usuário, ACL e política de retenção. Não exponha o backend diretamente. O gateway deve aplicar autorização por carteira e o workflow deve validar acesso ao GCPJ; o echo do identificador não é prova de recuperação. Validação de LGPD, retenção e segregação com Segurança/Compliance/DPO é necessária antes da produção.
+O procedimento atualizado, exemplos de prompts, configuração dos aliases SQLite, diagnóstico e limites estão no [guia de execução em lote híbrida](GUIA_LOTE_HIBRIDO.md). A Bridge usa `BRADESCO_QA_WORKFLOW_CODE`, uma chamada por campo não resolvido localmente. O resultado é um único Excel, com uma única aba `Resultados`, uma linha por GCPJ único e colunas fixas definidas pelo prompt. Respostas textuais são preservadas para revisão, sem exigir JSON estrito. O código canônico e o alias `BRADESC_QA_WORKFLOW_CODE` são aceitos.
 
 ## 7. Renomear e ajustar cores
 
@@ -193,7 +179,7 @@ A primeira variável controla `.from-user .message-body` (texto branco); a segun
 | `backend/analytics/diagnostics.py`, `database.py`, `parquet.py` | Diagnóstico, validação, publicação atômica, índices. |
 | `backend/analytics/catalog.py`, `query_trace.py`, `service.py` | Contrato de joins/filtros, reconhecimento textual, evidência SQL, orquestração. |
 | `prompts/analytics_sql.md` | Prompt de geração, regras, critérios de cruzamento e de filtro. |
-| `backend/services/workflow_batch.py` | Jobs em memória, chamada por GCPJ, validação e Excel. |
+| `backend/services/workflow_batch.py` | Jobs em memória, chamadas por GCPJ/campo, validação e Excel. |
 | `backend/routers/processes.py` | Endpoints de criação, status, cancelamento e download do lote. |
 | `frontend/src/app/chatbot/experience/` (raiz do projeto) | Histórico, renomeação, anexos, progresso, download, cores. |
 

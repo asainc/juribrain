@@ -33,3 +33,7 @@
 - Diagnóstico administrativo sem valores, preservando snapshot; falha rápida para não publicar base parcial.
 - Lote sequencial em memória, token aleatório e gateway existente, sem logs de prompts ou IDs e sem retries externos automáticos. Homologar ACL por usuário, multiworker e retenção antes de publicar.
 - Títulos temporários e conteúdo de Excel tratado como texto literal. Responsável de homologação: a definir.
+
+## 17/12/2026 — Correção do lote híbrido
+
+Responsável técnico: equipe mantenedora (designação pendente). Definir campos uma vez para evitar divergência entre linhas; uma chamada por campo faltante para isolar erro e reduzir exigência de JSON do workflow; aceitar texto com revisão, nunca tratar como evidência validada. SQL determinístico, somente leitura e por GCPJ exato, com aliases explícitos e fallback em conflito; não presumir schema ou unidade de produção. Preservar uma aba de saída e trilha por campo. Limites e trade-offs em `GUIA_LOTE_HIBRIDO.md`.

@@ -1,0 +1,30 @@
+{
+  "base": "ecossistema_juridico_chatbot_governanca_workflow_completo.zip",
+  "arquivos_originais": 631,
+  "alterados": [
+    ".env.example",
+    "CHANGELOG.md",
+    "MANIFEST_SHA256.txt",
+    "README.md",
+    "applications/chatbot/backend/analytics/process_scope.py",
+    "applications/chatbot/backend/config.py",
+    "applications/chatbot/backend/routers/processes.py",
+    "applications/chatbot/backend/services/workflow_batch.py",
+    "applications/chatbot/docs/DECISOES.md",
+    "applications/chatbot/docs/GUIA_DATABASES_E_WORKFLOW.md",
+    "backend/config.py",
+    "frontend/src/app/chatbot/core/contracts.ts",
+    "frontend/src/app/chatbot/experience/chat-experience.component.html",
+    "frontend/src/app/chatbot/experience/chat-experience.component.ts",
+    "tests/test_chatbot_workflow_governance.py"
+  ],
+  "adicionados": [
+    "applications/chatbot/backend/services/batch_extraction.py",
+    "applications/chatbot/config/batch_local_fields.json",
+    "applications/chatbot/docs/GUIA_LOTE_HIBRIDO.md",
+    "applications/chatbot/docs/VALIDACAO_LOTE_HIBRIDO.md",
+    "tests/test_chatbot_batch_hybrid.py",
+    "applications/chatbot/docs/INTEGRIDADE_LOTE_HIBRIDO.json"
+  ],
+  "removidos": []
+}

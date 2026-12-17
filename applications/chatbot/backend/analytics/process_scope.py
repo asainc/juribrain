@@ -8,6 +8,7 @@ import json
 import logging
 import re
 import sqlite3
+import unicodedata
 import zipfile
 from dataclasses import dataclass
 from time import monotonic
@@ -35,7 +36,7 @@ class ProcessScope:
         return {'tipo': self.kind, 'enviados': len(self.ids), 'duplicados': self.duplicates, 'arquivo_sha256': self.digest}
 
 
-def parse_process_list(content: bytes, filename: str, kind: str) -> ProcessScope:
+def parse_process_list(content: bytes, filename: str, kind: str, *, batch: bool = False) -> ProcessScope:
     """Lê somente a coluna escolhida, sem executar fórmulas nem converter números imprecisos."""
     if kind not in IDENTIFIER_TYPES or not content or len(content) > MAX_BYTES:
         raise ServiceError('Selecione um tipo válido e um arquivo de até 5 MB.', 422, code='PROCESS_LIST_INVALID')
@@ -62,25 +63,45 @@ def parse_process_list(content: bytes, filename: str, kind: str) -> ProcessScope
             if (sheet.max_row or 0) > MAX_IDS + 1 or (sheet.max_column or 0) > 100:
                 raise ValueError('Planilha excede 5.000 linhas de dados ou 100 colunas.')
             sheet.reset_dimensions()
-            rows = sheet.iter_rows(values_only=True)
+            rows = sheet.iter_rows(values_only=not batch)
         else:
             raise ValueError('Use CSV ou Excel .xlsx (não .xls).')
         header = next(rows, ())
+        if batch and ext == 'xlsx':
+            header = [cell.value for cell in header]
         names = [str(x or '').strip().lower() for x in header]
+        if batch and kind == 'gcpj':
+            aliases = {'gcpj', 'numero gcpj', 'numero do gcpj', 'nr gcpj', 'nº gcpj', 'n° gcpj', 'no gcpj'}
+            def header_name(name):
+                normalized = ''.join(c for c in unicodedata.normalize('NFKD', name) if not unicodedata.combining(c)).replace('_', ' ').strip()
+                return kind if normalized in aliases else name
+            names = [header_name(name) for name in names]
         if names.count(kind) != 1 or len(names) > 100:
             raise ValueError(f'Inclua uma única coluna com o cabeçalho {kind}.')
         index = names.index(kind)
-        unique = set()
+        unique = {}
         duplicates = 0
         for number, row in enumerate(rows, 2):
             if number > MAX_IDS + 1 or len(row) > 100:
                 raise ValueError('Limite de 5.000 linhas de dados e 100 colunas.')
+            number_format = None
+            if batch and ext == 'xlsx':
+                number_format = getattr(row[index], 'number_format', None) if index < len(row) else None
+                row = tuple(cell.value for cell in row)
             value = row[index] if index < len(row) else None
             if value is None or value == '':
                 if any(cell is not None and cell != '' for cell in row):
                     raise ValueError(f'Identificador vazio na linha {number}.')
                 continue
-            # Excel pode arredondar IDs longos e remover zeros à esquerda: exige texto.
+            # No lote, aceita números inteiros seguros do Excel. Não tenta recuperar zeros perdidos.
+            if batch and ext == 'xlsx' and type(value) in (int, float):
+                if 0 <= value <= 999999999999999 and int(value) == value:
+                    value = str(int(value))
+                    if isinstance(number_format, str) and re.fullmatch(r'0{2,80}', number_format):
+                        value = value.zfill(len(number_format))
+                else:
+                    raise ValueError(f'GCPJ numérico inválido na linha {number}. Use texto para IDs longos ou com zeros à esquerda.')
+            # IDs longos e zeros já perdidos exigem texto na origem.
             if not isinstance(value, str) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._/-]{0,79}', value.strip()):
                 raise ValueError(f'Identificador inválido na linha {number}. Use texto, sem fórmulas ou notação científica.')
             value = value.strip()
@@ -88,10 +109,10 @@ def parse_process_list(content: bytes, filename: str, kind: str) -> ProcessScope
                 raise ValueError(f'Notação científica na linha {number}. Use texto.')
             if value in unique:
                 duplicates += 1
-            unique.add(value)
+            unique[value] = None
         if not unique:
             raise ValueError('Nenhum identificador válido encontrado.')
-        scope = ProcessScope(kind, tuple(sorted(unique)), duplicates, hashlib.sha256(content).hexdigest())
+        scope = ProcessScope(kind, tuple(unique) if batch else tuple(sorted(unique)), duplicates, hashlib.sha256(content).hexdigest())
         logger.info('process_list_parsed count=%s duplicates=%s kind=%s', len(unique), duplicates, kind)
         return scope
     except (ValueError, csv.Error) as exc:

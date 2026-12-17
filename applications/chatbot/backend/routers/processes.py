@@ -53,11 +53,11 @@ def chat(body: ChatRequest, request: Request) -> ChatResponse:
     return _chat_service(request).ask(body.pergunta, body.modo)
 
 
-async def _read_process_list(file: UploadFile, tipo: str):
+async def _read_process_list(file: UploadFile, tipo: str, *, batch: bool = False):
     """Lê uma quantidade limitada de bytes e fecha o upload em todos os caminhos."""
     try:
         content = await file.read(MAX_BYTES + 1)
-        return await run_in_threadpool(parse_process_list, content, file.filename or '', tipo)
+        return await run_in_threadpool(parse_process_list, content, file.filename or '', tipo, batch=batch)
     finally:
         await file.close()
 
@@ -90,9 +90,9 @@ class BatchToken(Contract):
 @router.post("/chat/lote", status_code=202)
 async def start_batch(request: Request, file: UploadFile = File(...), prompt: str = Form(..., min_length=2, max_length=8000)):
     """Valida os GCPJs antes de iniciar a execução, sem depender de base SQL."""
-    scope = await _read_process_list(file, 'gcpj')
+    scope = await _read_process_list(file, 'gcpj', batch=True)
     settings = request.app.state.settings
-    return await run_in_threadpool(request.app.state.workflow_batches.start, scope, prompt, _chat_service(request).bridge, settings.batch_max_ids, settings.batch_max_seconds)
+    return await run_in_threadpool(request.app.state.workflow_batches.start, scope, prompt, _chat_service(request).bridge, settings.batch_max_ids, settings.batch_max_seconds, settings.environment)
 
 
 @router.post("/chat/lote/status")

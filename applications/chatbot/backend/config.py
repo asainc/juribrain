@@ -101,6 +101,7 @@ def load_settings() -> Settings:
         "BRADESCO_TEXT_URL": "bradesco_text_url",
         "BRADESCO_IDENTITY_URL": "bradesco_identity_url",
         "BRADESCO_QA_URL": "bradesco_qa_url",
+        "BRADESC_QA_WORKFLOW_CODE": "bradesco_qa_workflow_code",  # Alias legado; nome canônico abaixo.
         "BRADESCO_QA_WORKFLOW_CODE": "bradesco_qa_workflow_code",
         "BRADESCO_TEXT_MODEL": "bradesco_text_model",
         "BRADESCO_TEXT_TEMPERATURE": "bradesco_text_temperature",
@@ -122,6 +123,9 @@ def load_settings() -> Settings:
         for variable, field in mapping.items():
             if variable in layer:
                 value = layer[variable].strip()
+                # Um placeholder vazio não deve apagar um código preenchido no alias ou no .env.
+                if field == "bradesco_qa_workflow_code" and not value:
+                    continue
                 data[field] = value or None if field == "bradesco_ca_bundle" else value
         if "CORS_ORIGINS" in layer:
             data["cors_origins"] = [item.strip() for item in layer["CORS_ORIGINS"].split(",") if item.strip()]

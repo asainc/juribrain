@@ -4,6 +4,8 @@ from __future__ import annotations
 import io
 import json
 import logging
+import math
+import re
 import secrets
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
@@ -17,116 +19,132 @@ from openpyxl.utils import get_column_letter
 
 from ..analytics.process_scope import ProcessScope
 from ..errors import ServiceError
+from .batch_extraction import ExtractionField, LocalBatchLookup, json_candidate, normalized, plan_fields
 
 logger = logging.getLogger('ai_ready')
-MAX_FIELDS = 50
-MAX_ANSWER = 32767
-MAX_ROW_TEXT = 64000
+MAX_ANSWER = 16000
 TTL_SECONDS = 3600
 MAX_COMPLETED = 4
 
 
-def workflow_question(gcpj: str, prompt: str) -> str:
-    """Cria uma chamada independente, com o identificador fixo fora do pedido."""
-    return ('Execute exclusivamente a consulta do gcpj indicado no JSON abaixo. '
-            'Não use outro processo, mesmo que o pedido contenha outro identificador. '
-            'Não invente informações; sinalize ausência com null. '
-            'Responda somente JSON no formato {"gcpj":"identificador exato",'
-            '"dados":{"nome_do_campo":"valor"}}. Use nomes de campos consistentes com o pedido. '
-            'Inclua referências de origem se disponíveis e não alegue confirmação sem evidência.\n'
-            + json.dumps({'gcpj': gcpj, 'pedido': prompt}, ensure_ascii=False))
+def workflow_question(gcpj: str, field: ExtractionField) -> str:
+    """Usa o mesmo formato natural do chat comum para facilitar a busca do agente."""
+    return (f'Para o GCPJ {gcpj}, extraia exclusivamente a informação: {field.request}. '
+            f'Consulte apenas esse GCPJ. Se não localizar, responda null. '
+            'Não invente valores. Preferencialmente retorne JSON com as chaves gcpj, valor e fonte; '
+            'se não puder gerar JSON, responda em texto direto e indique a fonte quando disponível.')
 
 
 def _safe_text(value):
-    """Mantém conteúdo como texto literal; sinaliza eventual redução de comprimento."""
+    """Mantém conteúdo literal no Excel e sinaliza eventual truncamento."""
     text = ILLEGAL_CHARACTERS_RE.sub('�', value)
     return text if len(text) <= MAX_ANSWER else text[:MAX_ANSWER - 22] + ' [texto truncado]'
 
 
-def _parse_answer(gcpj: str, answer: str) -> dict:
-    """Valida o identificador declarado e preserva respostas não estruturadas para revisão."""
-    row = {'gcpj': gcpj, 'status': 'revisar', 'observacao': '', 'dados': {}, 'resposta': ''}
+@dataclass(frozen=True)
+class FieldResult:
+    value: object = None
+    source: str = ''
+    status: str = 'não localizado'
+    note: str = ''
+
+
+def _cell_value(value):
+    """Preserva números utilizáveis sem perder precisão de identificadores longos."""
+    if value is None:
+        return None
+    if (type(value) is int and abs(value) < 10**15) or (type(value) is float and math.isfinite(value)):
+        return value
+    if isinstance(value, str):
+        return _safe_text(value)
+    return _safe_text(json.dumps(value, ensure_ascii=False, allow_nan=False))
+
+
+def parse_field_answer(gcpj: str, field: ExtractionField, answer: str) -> FieldResult:
+    """A resposta simples não é descartada; divergência explícita de GCPJ é bloqueada."""
     raw = answer.strip()
-    candidate = raw[7:-3].strip() if raw.startswith('```json') and raw.endswith('```') else raw
     try:
         if len(raw) > 250000:
-            raise ValueError('Resposta acima do limite de leitura.')
-        payload = json.loads(candidate, parse_constant=lambda _: (_ for _ in ()).throw(ValueError('Número não finito')))
+            raise ValueError('Resposta extensa.')
+        payload = json_candidate(raw)
     except (ValueError, RecursionError):
-        row.update(observacao='Resposta sem JSON válido; GCPJ não confirmado. Confira a resposta bruta.', resposta=_safe_text(raw))
-        return row
-    if not isinstance(payload, dict) or payload.get('gcpj') != gcpj:
-        row['observacao'] = 'GCPJ ausente ou diferente do solicitado. Dados não exportados.'
-        return row
-    data = payload.get('dados')
-    if not isinstance(data, dict) or not data or len(data) > MAX_FIELDS or any(not key.strip() or len(key) > 120 or ILLEGAL_CHARACTERS_RE.search(key) for key in data):
-        row.update(observacao='Estrutura de campos inválida; revise a resposta bruta.', resposta=_safe_text(raw))
-        return row
-    fields = {}
-    reduced = False
-    remaining = MAX_ROW_TEXT
-    for key, value in data.items():
-        if value is None:
-            fields[key] = None
-        else:
-            # Identificadores longos, valores e expressões nunca viram fórmulas Excel.
-            text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, allow_nan=False)
-            available = min(MAX_ANSWER, remaining)
-            if len(text) > available:
-                text_to_store = (text[:max(0, available - 18)] + ' [texto truncado]') if available >= 18 else ''
+        payload = raw
+    if isinstance(payload, dict):
+        lower = {str(k).lower(): v for k, v in payload.items()}
+        declared = lower.get('gcpj')
+        if declared is not None and str(declared).strip() != gcpj:
+            return FieldResult(status='revisar', source='Bridge', note='GCPJ declarado divergente; resposta descartada.')
+        source = 'Bridge'
+        if lower.get('fonte') is not None:
+            source += ': ' + str(_cell_value(lower['fonte']))
+        if 'valor' in lower:
+            value = lower['valor']
+        elif isinstance(lower.get('dados'), dict):
+            data = lower['dados']
+            exact = [v for k, v in data.items() if normalized(str(k)) == normalized(field.name)]
+            if len(exact) == 1:
+                value = exact[0]
+            elif len(data) == 1:
+                value = next(iter(data.values()))
             else:
-                text_to_store = text
-            fields[key] = _safe_text(text_to_store)
-            remaining = max(0, remaining - len(fields[key]))
-            reduced |= fields[key] != text
-    row.update(status='revisar' if reduced else 'respondido', dados=fields,
-               observacao='Texto reduzido ou caracteres incompatíveis substituídos; confira a fonte.' if reduced else 'GCPJ declarado coincide; conteúdo não verificado nos autos.')
-    return row
+                return FieldResult(_safe_text(raw), source, 'revisar', 'Resposta com múltiplos campos; confira o campo solicitado.')
+        else:
+            exact = [v for k, v in payload.items() if normalized(str(k)) == normalized(field.name)]
+            if len(exact) != 1:
+                return FieldResult(_safe_text(raw), source, 'revisar', 'JSON sem campo de valor reconhecido.')
+            value = exact[0]
+        if value is None or value == '':
+            return FieldResult(source=source, note='Workflow não informou valor.')
+        verified = declared is not None
+        cell_value = _cell_value(value)
+        shortened = isinstance(value, str) and cell_value != value
+        return FieldResult(cell_value, _safe_text(source), 'respondido' if verified and not shortened else 'revisar',
+                           'GCPJ declarado coincide; confira a fonte.' if verified and not shortened else 'GCPJ não declarado ou texto reduzido; confira a fonte.')
+    if payload is None or (isinstance(payload, str) and normalized(payload.strip(' .')) in {'null', 'nulo', 'nao localizado', 'nao encontrada', 'nao encontrado', 'nao consta', 'sem informacao'}):
+        return FieldResult(source='Bridge', note='Workflow sinalizou ausência.')
+    # Resposta textual pode ser útil, mas a associação é apenas à chamada, não aos autos.
+    # Bloqueia identificador explicitamente rotulado quando o formato é inequívoco.
+    explicit = re.findall(r'\bGCPJ\s*[:#=]?\s*([0-9][A-Za-z0-9._/-]*|DEMO-[A-Za-z0-9._/-]+)', raw, re.I)
+    if any(value.rstrip('.') != gcpj for value in explicit):
+        return FieldResult(source='Bridge', status='revisar', note='GCPJ divergente no texto; resposta descartada.')
+    return FieldResult(_cell_value(payload), 'Bridge', 'revisar', 'Resposta sem confirmação estruturada do GCPJ; confira os autos.')
 
 
-def build_workbook(rows: list[dict], prompt: str, scope: ProcessScope) -> bytes:
-    """Cria uma linha por identificador único e colunas dinâmicas por campo extraído."""
+def build_workbook(rows: list[dict], fields: list[ExtractionField], scope: ProcessScope, plan_mode: str) -> bytes:
+    """Consolida todos os campos na mesma aba, inclusive falhas e campos sem valor."""
     workbook = Workbook()
     try:
         sheet = workbook.active
         sheet.title = 'Resultados'
-        meta = workbook.create_sheet('Execucao')
-        # Limita largura da tabela; campos extras vão para outra aba em formato longo.
-        keys = list(dict.fromkeys(key for row in rows for key in row['dados']))[:MAX_FIELDS]
-        headers = ['GCPJ', 'Status', 'Observação', *[f'Dado: {key}' for key in keys], 'Resposta bruta para revisão']
-        def fill(target, values):
-            for i, row in enumerate(values, 1):
-                for j, value in enumerate(row, 1):
-                    cell = target.cell(i, j)
-                    if isinstance(value, str):
-                        cell.value = _safe_text(value)
-                        cell.data_type = 's'
-                    else:
-                        cell.value = value
-                    cell.alignment = Alignment(vertical='top', wrap_text=True)
-                    if i == 1:
-                        cell.fill = PatternFill('solid', fgColor='CC092F')
-                        cell.font = Font(color='FFFFFF', bold=True)
-                target.row_dimensions[i].height = 30 if i > 1 else 24
-            for j in range(1, len(values[0]) + 1):
-                target.column_dimensions[get_column_letter(j)].width = 24 if j < 3 else 48
-            target.freeze_panes = 'B2'
-        output = [headers]
-        additional = [['GCPJ', 'Campo', 'Valor']]
-        for row in rows:
-            additional.extend([row['gcpj'], key, value] for key, value in row['dados'].items() if key not in keys)
-            output.append([row['gcpj'], row['status'], row['observacao'], *[row['dados'].get(key) for key in keys], row['resposta']])
-        fill(sheet, output)
+        workbook.properties.description = f'Plano: {plan_mode}; SHA-256 da lista: {scope.digest}; duplicados removidos: {scope.duplicates}. As fontes da Bridge exigem conferência.'
+        headers = ['GCPJ', 'Status geral']
+        for field in fields:
+            headers.extend([field.name, f'Fonte: {field.name}', f'Status: {field.name}', f'Observação: {field.name}'])
+        sheet.append(headers)
+        for cell in sheet[1]:
+            cell.data_type = 's'
+            cell.fill = PatternFill('solid', fgColor='CC092F')
+            cell.font = Font(color='FFFFFF', bold=True)
+            cell.alignment = Alignment(wrap_text=True, vertical='center')
+        for row_index, row in enumerate(rows, 2):
+            values = [row['gcpj'], row['status']]
+            for field in fields:
+                result = row['fields'][field.name]
+                values.extend([result.value, result.source, result.status, result.note])
+            for j, value in enumerate(values, 1):
+                cell = sheet.cell(row_index, j)
+                if isinstance(value, str):
+                    cell.value = _safe_text(value)
+                    cell.data_type = 's'  # Bloqueia fórmulas, inclusive respostas iniciadas por =.
+                else:
+                    cell.value = value
+                cell.alignment = Alignment(vertical='top', wrap_text=True)
+            sheet.row_dimensions[row_index].height = 34
+        sheet.row_dimensions[1].height = 35
+        for j in range(1, len(headers) + 1):
+            sheet.column_dimensions[get_column_letter(j)].width = 24 if j <= 2 else 42
+        sheet.freeze_panes = 'C2'
         sheet.auto_filter.ref = sheet.dimensions
-        if len(additional) > 1:
-            extra_sheet = workbook.create_sheet('Campos adicionais')
-            fill(extra_sheet, additional)
-            extra_sheet.auto_filter.ref = extra_sheet.dimensions
-        fill(meta, [['Campo', 'Valor'], ['Prompt', prompt], ['SHA-256 arquivo', scope.digest],
-                    ['GCPJs únicos', len(scope.ids)], ['Duplicados removidos', scope.duplicates],
-                    ['Regra', 'Uma chamada por GCPJ único; sem tentativa automática adicional.'],
-                    ['Validação', 'O identificador declarado pelo workflow foi comparado; não é prova de recuperação dos autos. Revise as fontes.'],
-                    ['Status', 'respondido: JSON válido; revisar: conteúdo ou formato requer conferência; erro: falha técnica; não processado: cancelado ou limite de tempo.']])
         buffer = io.BytesIO()
         workbook.save(buffer)
         return buffer.getvalue()
@@ -145,6 +163,12 @@ class BatchJob:
     failed: int = 0
     skipped: int = 0
     status: str = 'processando'
+    phase: str = 'planejando'
+    fields_total: int = 0
+    fields_done: int = 0
+    local_hits: int = 0
+    bridge_calls: int = 0
+    message: str = ''
     workbook: bytes | None = None
     finished_at: float | None = None
     cancel: Event = field(default_factory=Event)
@@ -153,7 +177,9 @@ class BatchJob:
     def snapshot(self):
         return {'total': self.total, 'duplicados': self.duplicates, 'processados': self.processed,
                 'respondidos': self.answered, 'revisar': self.review, 'erros': self.failed,
-                'nao_processados': self.skipped, 'status': self.status}
+                'nao_processados': self.skipped, 'status': self.status, 'fase': self.phase,
+                'campos_total': self.fields_total, 'campos_processados': self.fields_done,
+                'campos_sqlite': self.local_hits, 'chamadas_workflow': self.bridge_calls, 'mensagem': self.message}
 
 
 class WorkflowBatchStore:
@@ -179,7 +205,7 @@ class WorkflowBatchStore:
         with self._lock:
             self._drop(token)
 
-    def start(self, scope: ProcessScope, prompt: str, bridge, max_ids: int, max_seconds: int):
+    def start(self, scope: ProcessScope, prompt: str, bridge, max_ids: int, max_seconds: int, environment: str = 'local'):
         """Rejeita lote inválido antes de qualquer chamada corporativa."""
         if not bridge.qa_configured:
             raise ServiceError('Configure BRADESCO_QA_WORKFLOW_CODE antes de executar o lote.', 503, code='BATCH_NOT_CONFIGURED')
@@ -195,49 +221,90 @@ class WorkflowBatchStore:
             token = secrets.token_urlsafe(32)
             job = BatchJob(len(scope.ids), scope.duplicates)
             self._jobs[token] = job
-            self._executor.submit(self._run, token, job, scope, prompt.strip(), bridge, max_seconds)
+            self._executor.submit(self._run, token, job, scope, prompt.strip(), bridge, max_seconds, environment)
             logger.info('workflow_batch_started total=%s duplicates=%s', job.total, job.duplicates)
             return {'token': token, **job.snapshot()}
 
-    def _run(self, token, job, scope, prompt, bridge, max_seconds):
-        """Continua após falhas individuais; não substitui um identificador por outro."""
+    def _run(self, token, job, scope, prompt, bridge, max_seconds, environment):
+        """Executa um campo por chamada, usando SQLite antes do workflow quando seguro."""
         rows = []
         start = monotonic()
+        lookup = None
         try:
+            fields, plan_mode = plan_fields(prompt, bridge)
+            lookup = LocalBatchLookup(environment)
+            with self._lock:
+                job.fields_total = len(fields) * len(scope.ids)
+                job.phase = 'extraindo'
+                job.message = lookup.reason
             for gcpj in scope.ids:
-                if job.cancel.is_set() or monotonic() - start >= max_seconds:
-                    row = {'gcpj': gcpj, 'status': 'não processado', 'observacao': 'Cancelamento ou limite de duração.', 'dados': {}, 'resposta': ''}
+                results = {}
+                for field in fields:
+                    if job.cancel.is_set() or monotonic() - start >= max_seconds:
+                        result = FieldResult(status='não processado', note='Cancelamento ou limite de duração.')
+                    else:
+                        local = lookup.get(gcpj, field)
+                        if local is not None:
+                            value, source = local
+                            converted = _cell_value(value)
+                            reduced = isinstance(value, str) and converted != value
+                            result = FieldResult(converted, source, 'revisar' if reduced else 'respondido', 'Texto local reduzido; confira a base.' if reduced else 'Valor obtido da base local publicada.')
+                            with self._lock:
+                                job.local_hits += 1
+                        else:
+                            with self._lock:
+                                job.bridge_calls += 1
+                            try:
+                                answer = bridge.answer_question(workflow_question(gcpj, field))
+                                result = parse_field_answer(gcpj, field, answer)
+                            except Exception as error:
+                                code = getattr(error, 'code', '')
+                                safe_code = code if isinstance(code, str) and code.startswith('bradesco_') and code.replace('_', '').isalnum() and len(code) <= 80 else 'BRIDGE_ERROR'
+                                # Somente a mensagem sanitizada da facade é confiável.
+                                from .bradesco_bridge import BradescoBridgeError
+                                detail = error.message if isinstance(error, BradescoBridgeError) else 'Confira configuração, acesso e disponibilidade do workflow.'
+                                result = FieldResult(source='Bridge', status='erro', note=f'{safe_code}: {detail}')
+                                logger.warning('workflow_batch_field_failed code=%s type=%s', safe_code, type(error).__name__)
+                    results[field.name] = result
+                    with self._lock:
+                        job.fields_done += 1
+                statuses = [r.status for r in results.values()]
+                if all(s == 'respondido' for s in statuses):
+                    status = 'respondido'
+                elif all(s == 'não processado' for s in statuses):
+                    status = 'não processado'
+                elif all(s == 'erro' for s in statuses):
+                    status = 'erro'
                 else:
-                    try:
-                        answer = bridge.answer_question(workflow_question(gcpj, prompt))
-                        row = _parse_answer(gcpj, answer)
-                    except Exception as error:
-                        # Não propaga mensagem externa, conteúdo da pergunta ou identificador.
-                        code = getattr(error, 'code', '')
-                        safe_code = code if isinstance(code, str) and code.startswith('bradesco_') and code.replace('_', '').isalnum() and len(code) <= 80 else 'BRIDGE_ERROR'
-                        row = {'gcpj': gcpj, 'status': 'erro', 'observacao': f'Falha na chamada/estrutura do workflow ({safe_code}).', 'dados': {}, 'resposta': ''}
-                        logger.warning('workflow_batch_item_failed type=%s', type(error).__name__)
-                rows.append(row)
+                    status = 'revisar'
+                rows.append({'gcpj': gcpj, 'status': status, 'fields': results})
                 with self._lock:
                     job.processed += 1
-                    attr = {'respondido': 'answered', 'revisar': 'review', 'erro': 'failed', 'não processado': 'skipped'}[row['status']]
+                    attr = {'respondido': 'answered', 'revisar': 'review', 'erro': 'failed', 'não processado': 'skipped'}[status]
                     setattr(job, attr, getattr(job, attr) + 1)
-            workbook = build_workbook(rows, prompt, scope)
+            with self._lock:
+                job.phase = 'gerando_excel'
+            workbook = build_workbook(rows, fields, scope, plan_mode)
             with self._lock:
                 job.workbook = workbook
                 job.status = 'concluido'
+                job.phase = 'concluido'
         except Exception as error:
             logger.error('workflow_batch_failed type=%s', type(error).__name__)
             with self._lock:
                 job.status = 'falhou'
+                job.phase = 'falhou'
+                job.message = error.message if isinstance(error, ServiceError) else 'Falha interna ao gerar o lote. Consulte os logs do backend.'
         finally:
+            if lookup is not None:
+                lookup.close()
             with self._lock:
                 job.finished_at = monotonic()
                 if token in self._jobs:
                     job.expiry_timer = Timer(TTL_SECONDS, self._expire, args=(token,))
                     job.expiry_timer.daemon = True
                     job.expiry_timer.start()
-                logger.info('workflow_batch_finished status=%s processed=%s answered=%s review=%s failed=%s skipped=%s', job.status, job.processed, job.answered, job.review, job.failed, job.skipped)
+                logger.info('workflow_batch_finished status=%s processed=%s answered=%s review=%s failed=%s skipped=%s sqlite=%s calls=%s', job.status, job.processed, job.answered, job.review, job.failed, job.skipped, job.local_hits, job.bridge_calls)
 
     def _get(self, token):
         self._purge()
