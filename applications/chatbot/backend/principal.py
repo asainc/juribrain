@@ -21,6 +21,7 @@ from applications.chatbot.backend.services.bradesco_bridge import BradescoBridge
 from applications.chatbot.backend.services.chat_service import ChatService
 from applications.chatbot.backend.services.process_intelligence import ProcessIntelligenceService
 from applications.chatbot.backend.services.workspace_store import WorkspaceStore
+from applications.chatbot.backend.services.workflow_batch import WorkflowBatchStore
 from applications.chatbot.backend.version import API_CONTRACT_VERSION, API_PREFIX, APP_VERSION
 
 
@@ -50,15 +51,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     process_intelligence = ProcessIntelligenceService(configuration, bridge, store)
     chat_service = ChatService(configuration, bridge)
 
+    batches = WorkflowBatchStore()
+
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        yield
+        try:
+            yield
+        finally:
+            batches.close()
 
     app = FastAPI(title="AI Ready - Assistente Processual Cível", version=APP_VERSION, lifespan=lifespan)
     app.state.settings = configuration
     app.state.bridge = bridge
     app.state.process_intelligence = process_intelligence
     app.state.chat_service = chat_service
+    app.state.workflow_batches = batches
 
     logger = logging.getLogger("ai_ready")
     if not logger.handlers:

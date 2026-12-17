@@ -16,3 +16,15 @@ test('novas conversas isolam anexos, mensagens e rascunhos',()=>{const a=newThre
 test('rota clássica preservada e nova rota usa componente separado',()=>{const routes=read('src/app/app.routes.ts');assert.match(routes,/path: 'chatbot\/classico'.*ChatbotPageComponent/);assert.match(routes,/path: 'chatbot'.*ChatExperienceComponent/);});
 test('nova página reaproveita os endpoints e oferece controles responsivos',()=>{const component=read(dir+'chat-experience.component.ts'),html=read(dir+'chat-experience.component.html'),css=read(dir+'chat-experience-layout.scss');for(const action of ['api.chat(','api.chatWithList(','api.validateProcessList(','api.exportResult(','api.analyze(','api.askDocuments(','api.discard('])assert.ok(component.includes(action),action);for(const control of ['Pesquisar conversas','Ajustar largura do histórico','Adicionar arquivos PDF','Adicionar Excel ou CSV','Adicionar áudio','Criar imagem','Baixar Excel'])assert.ok(html.includes(control),control);assert.match(css,/app-chat-experience\s*\{/);assert.match(css,/@media\(max-width:760px\)/);assert.match(html,/\[src\]="image.url"/);assert.doesNotMatch(html,/innerHTML/);});
 test('todos os novos arquivos TypeScript têm sintaxe válida',()=>{for(const name of fs.readdirSync(path.join(root,dir)).filter(f=>f.endsWith('.ts'))){const result=ts.transpileModule(read(dir+name),{fileName:name,compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ES2022,experimentalDecorators:true},reportDiagnostics:true});assert.deepEqual((result.diagnostics??[]).filter(d=>d.category===ts.DiagnosticCategory.Error),[],name);}});
+test('renomeação manual, lote independente do SQL, filtros e cores externas estão ligados à interface',()=>{
+  const component=read(dir+'chat-experience.component.ts'),html=read(dir+'chat-experience.component.html'),css=read(dir+'chat-experience-layout.scss'),session=read(dir+'chat-session.service.ts');
+  assert.match(session,/!t.customTitle && t.messages.length === 0/);
+  assert.match(component,/customTitle:true/);
+  assert.match(html,/Renomear conversa/);
+  for(const action of ['startWorkflowBatch','workflowBatchStatus','cancelWorkflowBatch','downloadWorkflowBatch','resumeBatch'])assert.ok(component.includes(action),action);
+  for(const label of ['Executar workflow em lote','Filtros e critérios da consulta','Retomar lote','Cancelar lote'])assert.ok(html.includes(label),label);
+  assert.match(css,/--chat-user-message-bg: #CC092F/);
+  assert.match(css,/--chat-composer-outer-bg: #F5F6F8/);
+  assert.match(css,/\.composer-area\{[^}]*background:var\(--chat-composer-outer-bg\)/);
+  assert.match(css,/\.from-user \.message-body\{[^}]*background:var\(--chat-user-message-bg\)/);
+});

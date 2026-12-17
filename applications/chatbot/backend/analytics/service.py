@@ -13,6 +13,8 @@ from .catalog import ROOT, load_catalog
 from .database import execute_query, open_database
 from .process_scope import ProcessScope, scope_mapping, scoped_catalog
 
+from .query_trace import trace_filters, matching_scenarios
+
 logger = logging.getLogger('ai_ready')
 
 
@@ -74,7 +76,8 @@ class AnalyticsService:
         if scope:
             mode = 'dados'
         metadata = scoped_catalog(catalog, mapping) if scope else catalog.prompt_metadata()
-        prompt = (ROOT / 'prompts' / 'analytics_sql.md').read_text(encoding='utf-8') + '\n' + json.dumps({'mode': mode, 'question': question, 'catalog': metadata, 'scope_active': scope is not None}, ensure_ascii=False)
+        scenarios = matching_scenarios(question, metadata)
+        prompt = (ROOT / 'prompts' / 'analytics_sql.md').read_text(encoding='utf-8') + '\n' + json.dumps({'mode': mode, 'question': question, 'catalog': metadata, 'scope_active': scope is not None, 'matched_filter_scenarios': scenarios}, ensure_ascii=False)
         if len(prompt) > self.settings.bradesco_prompt_max_chars:
             raise ServiceError('Catálogo excede o limite de contexto. Reduza ou segregue os metadados.', 422, code='ANALYTICS_CONTEXT_LIMIT')
         raw = self.bridge.generate_text(prompt, max_tokens=3500).strip()
@@ -111,4 +114,4 @@ class AnalyticsService:
             answer += f" Escopo: {info['encontrados']} de {info['enviados']} identificadores encontrados nas tabelas mapeadas."
         if result['truncado']:
             answer += ' Resultado parcial: refine a pergunta para ver menos linhas.'
-        return {'resposta': answer, 'aviso': 'Base fictícia de demonstração.' if catalog.synthetic else 'Resultado da base publicada; valide a interpretação e a atualização dos dados.', 'origem': 'sql', 'consulta': {'sql': plan.sql, 'interpretacao': plan.explanation, 'versao_catalogo': catalog.version, 'base_sintetica': catalog.synthetic, **result}}
+        return {'resposta': answer, 'aviso': 'Base fictícia de demonstração.' if catalog.synthetic else 'Resultado da base publicada; valide a interpretação e a atualização dos dados.', 'origem': 'sql', 'consulta': {'sql': plan.sql, 'interpretacao': plan.explanation, 'versao_catalogo': catalog.version, 'base_sintetica': catalog.synthetic, 'filtros_sql': trace_filters(plan.sql), 'cenarios_considerados': [f"{r['name']}: {r['table']}.{r['column']} {r['operator']} {json.dumps(r['values'], ensure_ascii=False) if r['values'] else ''} — {r['description']}" for r in scenarios], **result}}

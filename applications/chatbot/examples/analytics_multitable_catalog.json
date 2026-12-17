@@ -1,0 +1,157 @@
+{
+  "version": "demo-multitable-1.0",
+  "synthetic": true,
+  "database": "examples/multitable_demo.sqlite3",
+  "tables": [
+    {
+      "name": "processos",
+      "parquet": "examples/multitable_processos.parquet",
+      "description": "Processos fictícios para demonstração de cruzamentos.",
+      "grain": "Uma linha por GCPJ.",
+      "primary_key": [
+        "gcpj"
+      ],
+      "columns": [
+        {
+          "name": "gcpj",
+          "type": "TEXT",
+          "description": "Identificador fictício"
+        },
+        {
+          "name": "tipo_pessoa",
+          "type": "TEXT",
+          "description": "Tipo de pessoa",
+          "allowed_values": [
+            "F",
+            "J"
+          ]
+        },
+        {
+          "name": "status",
+          "type": "TEXT",
+          "description": "Status",
+          "allowed_values": [
+            "Ativo",
+            "Encerrado"
+          ]
+        },
+        {
+          "name": "uf",
+          "type": "TEXT",
+          "description": "UF",
+          "allowed_values": [
+            "SP",
+            "RJ"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "eventos",
+      "parquet": "examples/multitable_eventos.parquet",
+      "description": "Eventos fictícios.",
+      "grain": "Uma linha por evento.",
+      "primary_key": [
+        "evento_id"
+      ],
+      "indexes": [
+        [
+          "gcpj"
+        ],
+        [
+          "gcpj",
+          "data_evento"
+        ]
+      ],
+      "columns": [
+        {
+          "name": "evento_id",
+          "type": "TEXT",
+          "description": "Identificador do evento"
+        },
+        {
+          "name": "gcpj",
+          "type": "TEXT",
+          "description": "Chave do processo"
+        },
+        {
+          "name": "data_evento",
+          "type": "DATE",
+          "description": "Data ISO"
+        },
+        {
+          "name": "valor_centavos",
+          "type": "INTEGER",
+          "description": "Valor em centavos",
+          "nullable": true
+        }
+      ]
+    }
+  ],
+  "join_relationships": [
+    {
+      "left_table": "processos",
+      "left_columns": [
+        "gcpj"
+      ],
+      "right_table": "eventos",
+      "right_columns": [
+        "gcpj"
+      ],
+      "cardinality": "1:N",
+      "description": "Agregue eventos por GCPJ antes de combinar métricas de processo."
+    }
+  ],
+  "filter_scenarios": [
+    {
+      "name": "pessoa_fisica",
+      "table": "processos",
+      "column": "tipo_pessoa",
+      "operator": "=",
+      "values": [
+        "F"
+      ],
+      "terms": [
+        "pessoa física",
+        "pessoas físicas",
+        "PF"
+      ],
+      "description": "Aplicar à população PF; não restringir denominador geral."
+    },
+    {
+      "name": "pessoa_juridica",
+      "table": "processos",
+      "column": "tipo_pessoa",
+      "operator": "=",
+      "values": [
+        "J"
+      ],
+      "terms": [
+        "pessoa jurídica",
+        "pessoas jurídicas",
+        "PJ"
+      ],
+      "description": "Aplicar à população PJ solicitada."
+    },
+    {
+      "name": "carteira_ativa",
+      "table": "processos",
+      "column": "status",
+      "operator": "=",
+      "values": [
+        "Ativo"
+      ],
+      "terms": [
+        "ativos",
+        "carteira ativa"
+      ],
+      "description": "Aplicar somente à carteira ativa solicitada."
+    }
+  ],
+  "business_rules": [
+    "Conte processos com COUNT(DISTINCT gcpj).",
+    "Valor de evento em centavos; dividir por 100.0 para reais.",
+    "Não inferir provisão ou condenação.",
+    "Sem filtro explícito de status, considerar todos."
+  ]
+}

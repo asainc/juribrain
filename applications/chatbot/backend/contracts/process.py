@@ -146,6 +146,8 @@ class SqlQueryResult(Contract):
     fontes: dict[str, str]
     catalogo_sha256: str
     escopo: ProcessScopeSummary | None = None
+    filtros_sql: list[str] = Field(default_factory=list)
+    cenarios_considerados: list[str] = Field(default_factory=list)
 
 
 class ChatResponse(Contract):
@@ -165,6 +167,7 @@ class AiReadyConfiguration(Contract):
     chat_qa_configurado: bool
     chat_sql_configurado: bool = False
     chat_sql_motivo: str | None = None
+    limite_gcpjs_lote: int = 100
     limite_arquivos: int
     limite_mb_por_arquivo: int
     limite_total_mb: int

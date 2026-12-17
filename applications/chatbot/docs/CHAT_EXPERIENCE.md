@@ -69,3 +69,7 @@ O exemplo não é uma integração ativa. Não configure esse nome sem disponibi
 - Testar sessão multiusuário, expiração do contexto, limpeza no logout, política de mídia, acessibilidade e carga. A lista SQL delimita o escopo de negócio e não substitui autorização granular por usuário.
 
 **Limitações:** os testes locais usam stubs para IA. Não há provedor corporativo de imagem livre/transcrição configurado na entrega. A importação Parquet real requer PyArrow; a compilação Angular/E2E e a chamada à IA corporativa devem ser homologadas. Antes de utilizar dados reais, validar com Jurídico, Compliance, Segurança e DPO as permissões, retenção, envio de mídias e de informações ao modelo, bem como o uso de histórico na aba.
+
+## Atualização 17/12/2026
+
+A nova experiência tem renomeação de conversa, workflow em lote com Excel e filtros SQL visíveis. As cores são configuráveis no início de `chat-experience-layout.scss`. A versão clássica recebeu exibição dos filtros e as mesmas cores em seus estilos locais; o restante do fluxo permanece independente. Consulte [GUIA_DATABASES_E_WORKFLOW.md](GUIA_DATABASES_E_WORKFLOW.md).

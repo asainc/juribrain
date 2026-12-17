@@ -2,7 +2,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { ApiConfiguration } from '../../core/config';
-import { AiReadyConfiguration, ChatMode, ChatResponse, Health, ProcessWorkspaceResponse, DocketSearchResponse, DocketAnswer, ProcessListType, ProcessListPreview, SqlQueryResult } from './contracts';
+import { AiReadyConfiguration, ChatMode, ChatResponse, Health, ProcessWorkspaceResponse, DocketSearchResponse, DocketAnswer, ProcessListType, ProcessListPreview, SqlQueryResult, WorkflowBatchStart, WorkflowBatchStatus } from './contracts';
 
 @Injectable({providedIn: 'root'})
 export class AiReadyApiService {
@@ -42,6 +42,26 @@ export class AiReadyApiService {
     data.append('tipo', tipo);
     data.append('pergunta', pergunta);
     return this.http.post<ChatResponse>(`${this.config.chatbotBaseUrl}/ai-ready/chat/lista`, data);
+  }
+
+  // O token de lote permanece em memória e vai no corpo; nenhum GCPJ na URL.
+  startWorkflowBatch(file: File, prompt: string) {
+    const data = new FormData();
+    data.append('file', file, file.name);
+    data.append('prompt', prompt);
+    return this.http.post<WorkflowBatchStart>(`${this.config.chatbotBaseUrl}/ai-ready/chat/lote`, data);
+  }
+
+  workflowBatchStatus(token: string) {
+    return this.http.post<WorkflowBatchStatus>(`${this.config.chatbotBaseUrl}/ai-ready/chat/lote/status`, {token});
+  }
+
+  cancelWorkflowBatch(token: string) {
+    return this.http.post<WorkflowBatchStatus>(`${this.config.chatbotBaseUrl}/ai-ready/chat/lote/cancelar`, {token});
+  }
+
+  downloadWorkflowBatch(token: string) {
+    return this.http.post(`${this.config.chatbotBaseUrl}/ai-ready/chat/lote/baixar`, {token}, {responseType:'blob'});
   }
 
   exportResult(result: SqlQueryResult) {

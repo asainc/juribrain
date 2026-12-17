@@ -65,6 +65,7 @@ export type SqlQueryResult = {
   sql: string; interpretacao: string; versao_catalogo: string; base_sintetica: boolean;
   colunas: string[]; linhas: (string | number | null)[][]; truncado: boolean;
   fontes: Record<string, string>; catalogo_sha256: string; escopo?: ProcessScopeSummary | null;
+  filtros_sql?: string[]; cenarios_considerados?: string[];
 };
 export type ChatMode = 'auto' | 'dados' | 'corporativo';
 
@@ -78,6 +79,7 @@ export type ChatResponse = {
 export type AiReadyConfiguration = {
   provedor: 'bradesco_iagen';
   geracao_texto_configurada: boolean;
+  limite_gcpjs_lote?: number;
   chat_qa_configurado: boolean;
   chat_sql_configurado?: boolean;
   chat_sql_motivo?: string | null;
@@ -104,3 +106,7 @@ export type DocketEvidenceItem = {
 export type DocketSearchHit = {documento: string; pagina: number; trecho: string; pontuacao: number};
 export type DocketSearchResponse = {resultados: DocketSearchHit[]; aviso: string};
 export type DocketAnswer = {resposta: string; fontes: DocketSearchHit[]; aviso: string};
+
+/** Progresso sem identificadores nem conteúdo do lote. */
+export type WorkflowBatchStatus = {total:number; duplicados:number; processados:number; respondidos:number; revisar:number; erros:number; nao_processados:number; status:'processando'|'concluido'|'falhou'};
+export type WorkflowBatchStart = WorkflowBatchStatus & {token:string};

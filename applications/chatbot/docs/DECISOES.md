@@ -25,3 +25,11 @@
 **Decisão:** cada evento de timeline deve manter documento e página sempre que o modelo conseguir identificá-los.
 
 **Motivo:** permitir conferência humana rápida e reduzir dependência de uma síntese sem rastreabilidade.
+
+## 2026-12-17 — Governança analítica e lote
+
+- Uma base consolidada para joins, pois anexar SQLite arbitrários quebraria a superfície de autorização. Cardinalidade é metadado aprovado, não constraint referencial.
+- Evidência SQL textual e cenário reconhecido são apresentados separadamente; a interpretação da IA não é certificação semântica. Regras obrigatórias de acesso não dependem do prompt.
+- Diagnóstico administrativo sem valores, preservando snapshot; falha rápida para não publicar base parcial.
+- Lote sequencial em memória, token aleatório e gateway existente, sem logs de prompts ou IDs e sem retries externos automáticos. Homologar ACL por usuário, multiworker e retenção antes de publicar.
+- Títulos temporários e conteúdo de Excel tratado como texto literal. Responsável de homologação: a definir.

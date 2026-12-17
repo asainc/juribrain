@@ -7,6 +7,8 @@ from starlette.concurrency import run_in_threadpool
 from applications.chatbot.backend.analytics.process_scope import MAX_BYTES, parse_process_list, scope_mapping
 from applications.chatbot.backend.analytics.export import build_result_workbook
 from applications.chatbot.backend.contracts.process import SqlQueryResult
+from applications.chatbot.backend.contracts.base import Contract
+from pydantic import Field
 from applications.chatbot.backend.errors import ServiceError
 
 from applications.chatbot.backend.contracts import AiReadyConfiguration, ChatRequest, ChatResponse, ProcessWorkspaceResponse, DocketSearchResponse, DocketQuestionRequest, DocketAnswer
@@ -32,6 +34,7 @@ def configuration(request: Request) -> AiReadyConfiguration:
         chat_qa_configurado=request.app.state.bridge.qa_configured,
         chat_sql_configurado=reason is None,
         chat_sql_motivo=reason,
+        limite_gcpjs_lote=settings.batch_max_ids,
         limite_arquivos=settings.max_upload_files,
         limite_mb_por_arquivo=settings.max_upload_bytes // (1024 * 1024),
         limite_total_mb=settings.max_total_upload_bytes // (1024 * 1024),
@@ -77,6 +80,34 @@ async def chat_with_list(request: Request, file: UploadFile = File(...), tipo: s
     """Consulta somente linhas da lista, revalidando o arquivo em cada pergunta."""
     scope = await _read_process_list(file, tipo)
     return await run_in_threadpool(_chat_service(request).ask, pergunta, 'dados', scope)
+
+
+class BatchToken(Contract):
+    """Capacidade aleatória enviada no corpo, evitando exposição em URLs e logs."""
+    token: str = Field(min_length=43, max_length=43, pattern=r'^[A-Za-z0-9_-]{43}$')
+
+
+@router.post("/chat/lote", status_code=202)
+async def start_batch(request: Request, file: UploadFile = File(...), prompt: str = Form(..., min_length=2, max_length=8000)):
+    """Valida os GCPJs antes de iniciar a execução, sem depender de base SQL."""
+    scope = await _read_process_list(file, 'gcpj')
+    settings = request.app.state.settings
+    return await run_in_threadpool(request.app.state.workflow_batches.start, scope, prompt, _chat_service(request).bridge, settings.batch_max_ids, settings.batch_max_seconds)
+
+
+@router.post("/chat/lote/status")
+def batch_status(body: BatchToken, request: Request):
+    return request.app.state.workflow_batches.status(body.token)
+
+
+@router.post("/chat/lote/cancelar")
+def cancel_batch(body: BatchToken, request: Request):
+    return request.app.state.workflow_batches.cancel(body.token)
+
+
+@router.post("/chat/lote/baixar")
+def download_batch(body: BatchToken, request: Request):
+    return Response(request.app.state.workflow_batches.download(body.token), media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', headers={'Content-Disposition': 'attachment; filename="resultado_workflow_gcpj.xlsx"', 'Cache-Control': 'no-store'})
 
 
 @router.post("/chat/exportar")

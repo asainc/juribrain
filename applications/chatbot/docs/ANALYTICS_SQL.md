@@ -162,3 +162,7 @@ Os testes usam um substituto controlado do modelo; não medem qualidade do model
 ## Extensão: lista de processos e Excel
 
 Consulte [PROCESS_LIST_EXPORT.md](PROCESS_LIST_EXPORT.md) para o passo a passo de upload, mapeamento de IDs e exportação.
+
+## Atualização 17/12/2026
+
+O [guia operacional de databases, joins, filtros e workflow](GUIA_DATABASES_E_WORKFLOW.md) complementa este documento com diagnóstico JSON detalhado, `join_relationships`, `indexes`, `filter_scenarios`, exemplo de duas tabelas, critérios para evitar duplicações e evidência de filtros do SQL executado. O catálogo antigo permanece compatível quando não usa os novos campos opcionais.

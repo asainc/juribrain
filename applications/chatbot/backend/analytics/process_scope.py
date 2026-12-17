@@ -124,6 +124,8 @@ def scoped_catalog(catalog: Catalog, mapping: dict[str, str]) -> dict:
     metadata['tables'] = [t for t in metadata['tables'] if t['name'] in mapping]
     # Relações são texto livre: não oferece referências a tabelas excluídas.
     metadata['relationships'] = [r for r in metadata['relationships'] if not any(t.name not in mapping and re.search(r'\b' + re.escape(t.name) + r'\b', r) for t in catalog.tables)]
+    metadata['join_relationships'] = [r for r in metadata['join_relationships'] if r['left_table'] in mapping and r['right_table'] in mapping]
+    metadata['filter_scenarios'] = [r for r in metadata['filter_scenarios'] if r['table'] in mapping]
     return metadata
 
 

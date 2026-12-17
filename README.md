@@ -244,3 +244,7 @@ O chatbot montado possui modo automático e modo SQL para consultar uma base iso
 ### Nova experiência do chatbot (experimental)
 
 Abra `/chatbot` para histórico de conversas, pesquisa de identificadores, consultas SQL e ferramentas de mídia. A versão anterior permanece disponível em `/chatbot/classico`. Consulte [o guia da nova experiência](applications/chatbot/docs/CHAT_EXPERIENCE.md) para configuração, testes e limitações. O histórico é temporário por aba; imagens livres e transcrição dependem de provedor corporativo aprovado.
+
+## Chatbot — bases analíticas, transparência de filtros e workflow em lote (17/12/2026)
+
+Consulte o [guia operacional de databases, joins, filtros e workflow](applications/chatbot/docs/GUIA_DATABASES_E_WORKFLOW.md). Inclui diagnóstico do `build_analytics_database`, configuração de tabelas, cardinalidades e índices, catálogo sintético de múltiplas tabelas, cenários de negócio, upload de lista de GCPJs para execução individual na Bridge, Excel, progresso/cancelamento, renomeação e localização das variáveis de cores. A rota principal é `/chatbot`. Os testes e limitações desta revisão constam no guia e no changelog.

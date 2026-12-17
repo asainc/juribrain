@@ -49,6 +49,9 @@ class Settings(Contract):
     bradesco_analysis_max_tokens: int = Field(default=9000, ge=1024, le=30000)
     max_analysis_chunks: int = Field(default=24, ge=1, le=100)
 
+    batch_max_ids: int = Field(default=100, ge=1, le=500)
+    batch_max_seconds: int = Field(default=3600, ge=30, le=14400)
+
     gateway_token: SecretStr = SecretStr("")
 
     @field_validator("cors_origins")
@@ -111,6 +114,8 @@ def load_settings() -> Settings:
         "MAX_PDF_PAGES": "max_pdf_pages",
         "WORKSPACE_TTL_MINUTES": "workspace_ttl_minutes",
         "MAX_WORKSPACES_IN_MEMORY": "max_workspaces_in_memory",
+        "CHATBOT_BATCH_MAX_IDS": "batch_max_ids",
+        "CHATBOT_BATCH_MAX_SECONDS": "batch_max_seconds",
         "GATEWAY_TOKEN": "gateway_token",
     }
     for layer in (file_values, os.environ):

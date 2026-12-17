@@ -40,7 +40,11 @@ type HubShortcut = {tab: HubTab; number: string; title: string; description: str
     .process-list small { display:block; overflow-wrap:anywhere; }
     .process-list-actions { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
     .sql-export { margin:6px 0; font-size:.72rem; }
-    .chat-window .chat-composer { max-height:65%; overflow-y:auto; min-height:0; }
+    /* Cores da versão clássica; a nova interface usa chat-experience-layout.scss. */
+    .chat-window { --chat-user-message-bg:#CC092F; --chat-composer-outer-bg:#F5F6F8; }
+    .chat-window .chat-message.user-message { background:var(--chat-user-message-bg); border-color:var(--chat-user-message-bg); color:#fff; }
+    .chat-window .chat-message.user-message > span,.chat-window .chat-message.user-message small { color:#fff; }
+    .chat-window .chat-composer { max-height:65%; overflow-y:auto; min-height:0; background:var(--chat-composer-outer-bg); }
 
   `],
   template: `
@@ -508,6 +512,7 @@ type HubShortcut = {tab: HubTab; number: string; title: string; description: str
                     @if (query.escopo; as scope) {
                       <small><strong>Lista de processos:</strong> {{ scope.encontrados }}/{{ scope.enviados }} identificadores encontrados · {{ scope.nao_encontrados }} não encontrados · {{ scope.duplicados }} repetidos removidos.</small>
                     }
+                    <div><strong>Filtros e critérios</strong><p>{{query.interpretacao}}</p>@for(clause of query.filtros_sql || [];track $index){<small>{{clause}}</small>}@if(!query.filtros_sql?.length){<small>Nenhuma cláusula explícita detectada; confira o SQL.</small>}@for(rule of query.cenarios_considerados || [];track $index){<small>Cenário identificado (não comprova aplicação): {{rule}}</small>}</div>
                     <button type="button" class="secondary sql-export" [disabled]="exporting()" (click)="exportChatResult(query)">{{ exporting() ? 'Gerando Excel…' : 'Baixar Excel (.xlsx)' }}</button>
                     @if (query.truncado) {<small>Resultado parcial: limite de linhas atingido.</small>}
                     <details><summary>SQL executado e fontes</summary><pre>{{ query.sql }}</pre><small>Catálogo: {{ query.versao_catalogo }} ({{ query.catalogo_sha256 }})</small>

@@ -194,3 +194,13 @@ Os históricos de origem do BJN e do chatbot permanecem em suas documentações 
 - Adicionadas geração de diagramas SVG com texto corporativo, visualização dos resultados SQL, reprodução de áudio local e adaptador opcional para imagens raster e transcrição. Sem provedor externo presumido.
 - Decisão: histórico em memória por aba; nenhuma gravação durável de conteúdo jurídico nem reenvio automático de histórico ao modelo. Estilos exclusivos da nova rota, sem alteração dos budgets Angular.
 - Testes com stubs e instruções em `applications/chatbot/docs/CHAT_EXPERIENCE.md`. Homologação de build Angular, PyArrow e provedor real pendente. Responsável de homologação a definir pela equipe.
+
+## 2026-12-17 — Chatbot: governança SQL e workflow por GCPJ
+
+- Diagnóstico categorizado do importador, arquivo/tabela/coluna/linha e instrução de correção; preservação atômica do snapshot.
+- Catálogo extensível com relacionamentos compostos e cardinalidade, índices, cenários semânticos e domínio numérico. Metadados anteriores continuam compatíveis.
+- Evidências textuais de restrições SQL e cenários reconhecidos, separados da interpretação da IA, na interface e exportação.
+- Execução de workflow por GCPJ único, validação de lista, progresso, cancelamento entre chamadas, recuperação em sessão, respostas estruturadas e Excel. Estado e token temporários, sem nova integração ou dependência.
+- Renomeação de conversa em memória e cores de mensagens e região externa do compositor. Guia operacional e exemplos fictícios adicionados.
+- Decisões: consolidar tabelas em um SQLite somente leitura; cenário semântico não equivale a autorização; um lote ativo por worker; não assumir que o echo do GCPJ comprova os autos; preservar texto literal no Excel.
+- Responsável técnico pela homologação: a definir. Testes unitários/integrados locais com Bridge simulada; sem homologação real da rede corporativa, sem PyArrow instalado no ambiente de entrega, sem build Angular completo. A suíte integral do ecossistema não concluiu dentro do limite de execução disponível.

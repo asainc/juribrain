@@ -6,13 +6,13 @@ export type MediaKind = 'diagram' | 'image';
 export type ChatImage = {url: string; name: string; alt: string};
 export type ExperienceMessage = {
   id: string; role: 'user' | 'assistant'; content: string; reference?: string;
-  result?: SqlQueryResult; warning?: string; sources?: DocketSearchHit[]; image?: ChatImage;
+  batchFile?: {url:string; name:string}; result?: SqlQueryResult; warning?: string; sources?: DocketSearchHit[]; image?: ChatImage;
 };
 export type Thread = {
-  id: string; title: string; updatedAt: number; messages: ExperienceMessage[]; draft: string;
+  id: string; title: string; customTitle?: boolean; updatedAt: number; messages: ExperienceMessage[]; draft: string;
   mode: ChatMode; referenceType: ChatReferenceType; referenceValue: string; listType: ProcessListType;
   list?: {file: File; preview: ProcessListPreview}; pdfs: File[]; area: 'civel' | 'trabalhista';
-  workspace?: ProcessWorkspaceResponse; audio?: {file: File; url: string}; task: 'chat' | MediaKind;
+  batchInput?: File; batchPending?: {token:string; question:string}; workspace?: ProcessWorkspaceResponse; audio?: {file: File; url: string}; task: 'chat' | MediaKind;
 };
 
 /** Mantém a formatação original para exibição e permite pesquisar CNJ sem pontuação. */

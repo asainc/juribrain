@@ -62,6 +62,10 @@ def build_result_workbook(result: SqlQueryResult) -> bytes:
         fill(sheet, [result.colunas, *result.linhas])
         sheet.auto_filter.ref = sheet.dimensions
         metadata = [['Campo', 'Valor'], ['Origem', 'Base fictícia' if result.base_sintetica else 'Base publicada'], ['Catálogo', result.versao_catalogo], ['SHA-256 catálogo', result.catalogo_sha256], ['Linhas exportadas', len(result.linhas)], ['Resultado parcial', 'Sim - limite de linhas atingido' if result.truncado else 'Não'], ['Interpretação proposta', result.interpretacao], ['SQL executado', result.sql], ['Nota', 'Exportação do resultado exibido no cliente; não é uma nova consulta nem certificação de autenticidade.']]
+        for clause in result.filtros_sql:
+            metadata.append(['Restrição SQL executada', clause])
+        for scenario in result.cenarios_considerados:
+            metadata.append(['Cenário identificado (não comprova aplicação)', scenario])
         for name, digest in result.fontes.items():
             metadata.append([f'Fonte: {name}', digest])
         if result.escopo:
